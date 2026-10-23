@@ -1,0 +1,9 @@
+# PlatformIO build output and editor state
+.pio/
+.vscode/
+
+# Wi-Fi credentials stay on this PC only (copy secrets.example.h to create it)
+include/secrets.h
+
+# Compiled warm-up programs
+*.exe
