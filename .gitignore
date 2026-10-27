@@ -7,3 +7,5 @@ include/secrets.h
 
 # Compiled warm-up programs
 *.exe
+
+.fake
