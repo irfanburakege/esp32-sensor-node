@@ -5,6 +5,9 @@
 # Wi-Fi credentials stay on this PC only (copy secrets.example.h to create it)
 include/secrets.h
 
+# Original phone photos (contain GPS location); publish stripped copies from docs/ instead
+Pictures/
+
 # Compiled warm-up programs
 *.exe
 

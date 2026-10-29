@@ -1,29 +1,35 @@
-// Phase 1: first contact. Blink the onboard RGB LED and print to the PC.
+// Phase 2, step 3: read a button and mirror it on the LED.
 #include <Arduino.h>
 
-// The RGB LED is a WS2812 "smart" LED on GPIO 48 (printed next to it on the board).
-// It isn't a plain on/off LED: it receives colour data over one wire.
-const int RGB_PIN = 48;
-const int BRIGHTNESS = 20;   // out of 255; the LED is painfully bright at full power
+const int LED_PIN = 5;
+const int BUTTON_PIN = 7;    // the fault-injection button in the final pin map
 
-// setup() runs once after every power-up or reset.
+bool lastPressed = false;    // remembers the previous reading, to print only changes
+
 void setup() {
-    Serial.begin(115200);    // start the serial link to the PC at 115200 bits/s
-    delay(500);              // give the Serial Monitor a moment to connect
-    Serial.println("hello from ESP32-S3");
+    Serial.begin(115200);
+    delay(500);
+
+    pinMode(LED_PIN, OUTPUT);
+
+    // INPUT_PULLUP connects an internal resistor from the pin to 3.3 V.
+    // Released: the pin reads HIGH. Pressed: the button connects it to GND, so it reads LOW.
+    // Without a pull-up the pin would "float" and read random values.
+    pinMode(BUTTON_PIN, INPUT_PULLUP);
+    Serial.println("Phase 2: press the button to light the LED");
 }
 
-// loop() runs again and again, forever.
 void loop() {
-    neopixelWrite(RGB_PIN, BRIGHTNESS, 0, 0);   // red
-    Serial.println("red");
-    delay(500);                                 // wait 500 ms
+    bool pressed = (digitalRead(BUTTON_PIN) == LOW);   // LOW means pressed (pull-up logic)
 
-    neopixelWrite(RGB_PIN, 0, BRIGHTNESS, 0);   // green
-    Serial.println("green");
-    delay(500);
+    digitalWrite(LED_PIN, pressed ? HIGH : LOW);
 
-    neopixelWrite(RGB_PIN, 0, 0, 0);            // off
-    Serial.printf("off, uptime %lu ms\n", millis());
-    delay(500);
+    if (pressed != lastPressed) {
+        Serial.println(pressed ? "button pressed" : "button released");
+        lastPressed = pressed;
+    }
+
+    // A button's metal contacts bounce for a few ms when pressed.
+    // Reading every 20 ms is slow enough to skip that bouncing.
+    delay(20);
 }
