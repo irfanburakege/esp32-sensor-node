@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breadboard Layout</title>
+<style>
+  :root { --bg: #141414; --panel: #1d1d1f; --line: #333; --text: #e8e8e8; --muted: #9a9a9a; --accent: #f5a623; --warn: #ffb224; --err: #ff5c5c; --ok: #46c46e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .sep { width: 1px; height: 24px; background: var(--line); }
+  button, select, input, textarea { font: inherit; color: var(--text); background: #2a2a2d; border: 1px solid #444; border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+  button.small { padding: 2px 7px; font-size: 12px; }
+  #status { margin-left: auto; color: var(--muted); font-size: 13px; }
+  #status.err { color: var(--err); font-weight: 600; }
+  #hint { width: 100%; color: #ffd166; font-size: 13px; min-height: 18px; }
+  main { flex: 1 1 auto; min-height: 0; display: flex; gap: 16px; padding: 10px 16px; }
+  #boardWrap { flex: 1 1 auto; min-width: 0; position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #101010; }
+  #svg { width: 100%; height: 100%; display: block; user-select: none; touch-action: none; cursor: grab; }
+  #svg.panning { cursor: grabbing; }
+  svg.holesTop .wire, svg.holesTop .part { pointer-events: none; }
+  svg.holesTop .wire { opacity: .55; }
+  #zoomBox { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
+  #zoomBox button { width: 34px; padding: 4px 0; background: #2a2a2dcc; }
+  #zoomBox button.wide { width: auto; padding: 4px 10px; }
+  aside { flex: 0 0 360px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .inv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .inv:last-child { border-bottom: 0; }
+  .msg { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .msg:last-child { border-bottom: 0; }
+  .by { font-weight: 600; } .by.you { color: #6fc3ff; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .warn { color: var(--warn); } .err { color: var(--err); } .ok { color: var(--ok); }
+  #checks div { margin: 3px 0; }
+  textarea { width: 100%; min-height: 54px; resize: vertical; }
+  #tip { position: fixed; pointer-events: none; background: #000d; border: 1px solid #555; border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; z-index: 5; }
+  .hole { cursor: pointer; } .wire, .part { cursor: move; } .wend { cursor: crosshair; }
+  ul { margin: 4px 0; padding-left: 18px; }
+  @media (max-width: 900px) { body { display: block; } main { flex-direction: column; } #boardWrap { height: 75vh; } aside { flex-basis: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Breadboard</h1>
+  <button id="mSelect" title="Drag parts and wire ends to move them">Select / move</button>
+  <button id="mInspect" title="Click any hole, even under a wire, to see what it is connected to">Inspect holes</button>
+  <div class="sep"></div>
+  <button id="mWire" title="Click two holes to add a wire">+ Wire</button>
+  <select id="wColor" title="Wire colour">
+    <option>red</option><option>black</option><option>gray</option><option>green</option><option>pink</option><option>purple</option>
+    <option>blue</option><option>yellow</option><option>orange</option><option>white</option>
+  </select>
+  <select id="wStatus" title="Built = really on the board. Planned = proposal, shown dashed.">
+    <option value="planned">planned</option><option value="built">built</option>
+  </select>
+  <input id="wLabel" placeholder="wire label (e.g. AHT10 SDA)" size="20">
+  <span id="status">loading…</span>
+  <div id="hint"></div>
+</header>
+<main>
+  <div id="boardWrap">
+    <svg id="svg"></svg>
+    <div id="zoomBox"><button id="zOut" title="Zoom out">−</button><button id="zIn" title="Zoom in">+</button><button id="zFit" class="wide" title="Show the whole board">Fit</button></div>
+  </div>
+  <aside>
+    <section><h2>Selected</h2><div id="sel"></div></section>
+    <section><h2>Checks</h2><div id="checks"></div></section>
+    <section><h2>Parts I own</h2><div id="inv"></div>
+      <div class="muted">“Place”, then click the hole for its first pin (R rotates). Placed parts can be dragged.</div></section>
+    <section><h2>Messages &amp; changes</h2>
+      <div id="log"></div>
+      <textarea id="note" placeholder="Write a note…"></textarea>
+      <div class="row"><button id="addNote">Add note</button><span class="muted">Saved to layout.json.</span></div>
+    </section>
+  </aside>
+</main>
+<div id="tip"></div>
+<script>
+"use strict";
+// ---------- board geometry ----------
+const P = 20, TOP_PAD = 70, LEFT_PAD = 70;
+const LCOL = { "+": 1, "-": 2, J: 4, I: 5, H: 6, G: 7, F: 8, E: 10, D: 11, C: 12, B: 13, A: 14 };
+const RCOL = { J: 1, I: 2, H: 3, G: 4, F: 5, E: 7, D: 8, C: 9, B: 10, A: 11, "+": 13, "-": 14 };
+const LORDER = ["+", "-", "J", "I", "H", "G", "F", "E", "D", "C", "B", "A"];
+const RORDER = ["J", "I", "H", "G", "F", "E", "D", "C", "B", "A", "+", "-"];
+const ROFF = 16.2, BOARD_W = 15.2;
+const COLORS = { red: "#e5484d", black: "#3a3a3a", gray: "#8b8d98", green: "#30a46c", pink: "#e93d82", purple: "#8e7cf0", blue: "#3e8ef7",
+  yellow: "#f5d90a", orange: "#f76b15", white: "#eeeeee" };
+const ESP_LEFT = ["3V3","3V3","RST","4","5","6","7","15","16","17","18","8","3","46","9","10","11","12","13","14","5V","GND"];
+const ESP_RIGHT = ["GND","TX","RX","1","2","42","41","40","39","38","37","36","35","0","45","48","47","21","20","19","GND","GND"];
+const NS = "http://www.w3.org/2000/svg";
+
+// ---------- part templates ----------
+// pins: [name, dc, dr] = column steps (towards A) and row steps (+ = up) from pin 1.
+// size: [depth away from the pins, length along the pins] in hole pitches (1 pitch = 2.54 mm).
+const TEMPLATES = {
+  esp32s3:   { type: "esp32s3", label: "ESP32-S3" },
+  aht10:     { type: "module", label: "AHT10", fill: "#4b2f7a", pins: [["VIN",0,0],["GND",0,-1],["SCL",0,-2],["SDA",0,-3]], size: [5, 5] },
+  dht22:     { type: "module", label: "DHT22", fill: "#d9d9d9", textFill: "#222", pins: [["VCC",0,0],["DATA",0,-1],["NC",0,-2],["GND",0,-3]], size: [9, 6] },
+  oled:      { type: "module", label: "OLED SSD1306", fill: "#0e3a6b", pins: [["SDA",0,0],["SCL",0,-1],["GND",0,-2],["VCC",0,-3]], size: [11, 11] },
+  led_red:   { type: "led", label: "Red LED", color: "#e5484d", pins: [["A",0,0],["C",0,-1]] },
+  led_green: { type: "led", label: "Green LED", color: "#30a46c", pins: [["A",0,0],["C",0,-1]] },
+  led_yellow:{ type: "led", label: "Yellow LED", color: "#f5d90a", pins: [["A",0,0],["C",0,-1]] },
+  res220:    { type: "resistor", label: "220 Ω", pins: [["1",0,0],["2",0,-4]] },
+  res10k:    { type: "resistor", label: "10 kΩ", pins: [["1",0,0],["2",0,-4]] },
+  button:    { type: "button", label: "Button", pins: [["1a",0,0],["1b",1,0],["2a",0,-2],["2b",1,-2]] },
+  ldr:       { type: "ldr", label: "LDR", pins: [["1",0,0],["2",0,-2]] },
+};
+const tplOf = part => TEMPLATES[part.kind] || TEMPLATES[part.type] || { type: part.type || "module", label: part.kind || part.id };
+const typeOf = part => tplOf(part).type;
+
+let S = null, lastText = "", W = 800, H = 800, view = null, allHoles = [];
+let mode = "select", wireStart = null, placeKind = null, moveId = null, rot = 0, flipNow = false, hover = null;
+let selected = null, netHi = null, saveTimer = null, saving = false, dirty = false;
+let gesture = null, preview = null, rafPending = false;
+
+function parseHole(h) {
+  const m = /^([LR]):([A-J]|\+|-)(-?\d+)$/.exec(String(h || ""));
+  return m ? { b: m[1], c: m[2], r: +m[3] } : null;
+}
+const isRail = c => c === "+" || c === "-";
+const inGap = r => S.railGap && r >= S.railGap[0] && r <= S.railGap[1];
+function validHole(h) {
+  const p = parseHole(h); if (!p) return false;
+  if (p.r > S.rows.top || p.r < S.rows.bottom) return false;
+  return !(isRail(p.c) && inGap(p.r));
+}
+function xy(h) {
+  const p = parseHole(h);
+  const u = p.b === "L" ? LCOL[p.c] : ROFF + RCOL[p.c];
+  return [LEFT_PAD + u * P, TOP_PAD + (S.rows.top - p.r) * P];
+}
+const rowY = r => TOP_PAD + (S.rows.top - r) * P;
+function strip(h) {   // holes the breadboard connects inside itself
+  const p = parseHole(h);
+  if (isRail(p.c)) return `${p.b}:rail${p.c}:${S.railGap && p.r > S.railGap[1] ? "top" : "bottom"}`;
+  return `${p.b}:${"JIHGF".includes(p.c) ? "JF" : "EA"}:${p.r}`;
+}
+function nearestHole(x, y, maxDist) {
+  let best = null, bd = (maxDist || P) ** 2;
+  for (const h of allHoles) { const [hx, hy] = xy(h), d = (hx - x) ** 2 + (hy - y) ** 2; if (d < bd) { bd = d; best = h; } }
+  return best;
+}
+// Pin positions for a template placed with pin 1 at `at`, rotated by r (0/90/180/270, clockwise).
+// flip = mirror the pin order along the row direction (pins run up instead of down), body stays on the same side.
+function templatePins(kind, at, r, flip) {
+  const t = TEMPLATES[kind], p = parseHole(at);
+  if (!t || !t.pins || !p) return null;
+  const order = p.b === "L" ? LORDER : RORDER, ci = order.indexOf(p.c), out = {};
+  for (const [name, dc, dr0] of t.pins) {
+    const dr = flip ? -dr0 : dr0;
+    let dx = dc, dy = -dr;
+    for (let i = 0; i < ((r || 0) / 90) % 4; i++) [dx, dy] = [-dy, dx];
+    const c = order[ci + dx], h = c ? `${p.b}:${c}${p.r - dy}` : null;
+    if (!h || !validHole(h)) return null;
+    out[name] = h;
+  }
+  return out;
+}
+function espPinsAt(at) {
+  const a = parseHole(at); if (!a) return [];
+  return [...ESP_LEFT.map((n, i) => ({ name: n, hole: `L:F${a.r - i}` })), ...ESP_RIGHT.map((n, i) => ({ name: n, hole: `R:J${a.r - i}` }))];
+}
+function partPins(part) {
+  if (typeOf(part) === "esp32s3") return espPinsAt(part.at);
+  return Object.entries(part.pins || {}).map(([name, hole]) => ({ name, hole }));
+}
+const pinTitle = (part, pin) => typeOf(part) === "esp32s3" ? (/^\d+$/.test(pin.name) ? `GPIO ${pin.name}` : `ESP ${pin.name}`) : `${part.label || part.id} ${pin.name}`;
+const pin1 = part => part.at || (partPins(part)[0] || {}).hole;
+// Where would `part` go if pin 1 were dropped on hole h? Returns {at, pins} or null.
+function relocate(part, h, r, f) {
+  if (typeOf(part) === "esp32s3") {
+    const p = parseHole(h), at = `L:F${p.r}`;
+    return espPinsAt(at).every(x => validHole(x.hole)) ? { at } : null;
+  }
+  const flip = f === undefined ? !!part.flip : f, pins = templatePins(part.kind, h, r, flip);
+  return pins ? { at: h, pins, flip } : null;
+}
+
+// ---------- connections + checks ----------
+function computeNets() {
+  const parent = {};
+  const add = k => { if (parent[k] === undefined) parent[k] = k; };
+  const find = k => { add(k); while (parent[k] !== k) { parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+  for (const w of S.wires) if (validHole(w.from) && validHole(w.to)) union(strip(w.from), strip(w.to));
+  const members = {};
+  for (const part of S.parts) for (const pin of partPins(part)) if (validHole(pin.hole)) {
+    const r = find(strip(pin.hole)); (members[r] ||= []).push({ part, pin, title: pinTitle(part, pin) });
+  }
+  return { root: h => find(strip(h)), members };
+}
+function runChecks(nets) {
+  const out = [], used = {};
+  const use = (h, what) => (used[h] ||= []).push(what);
+  for (const part of S.parts) for (const pin of partPins(part)) {
+    if (!validHole(pin.hole)) out.push(["err", `${part.label || part.id} pin ${pin.name}: "${pin.hole}" is not a hole on the board.`]);
+    else use(pin.hole, pinTitle(part, pin));
+  }
+  for (const w of S.wires) {
+    for (const end of [w.from, w.to]) {
+      if (!validHole(end)) out.push(["err", `Wire "${w.label || w.id}": "${end}" is not a hole on the board.`]);
+      else use(end, `wire "${w.label || w.id}"`);
+    }
+    if (validHole(w.from) && validHole(w.to) && strip(w.from) === strip(w.to))
+      out.push(["warn", `Wire "${w.label || w.id}" (${w.from} → ${w.to}) starts and ends in the same connected strip, so it connects nothing new.`]);
+  }
+  for (const [h, list] of Object.entries(used)) if (list.length > 1) out.push(["warn", `${h} holds two things: ${list.join(" + ")}. One hole fits one lead.`]);
+  for (const list of Object.values(nets.members)) {
+    const esp = list.filter(m => typeOf(m.part) === "esp32s3").map(m => m.pin.name);
+    const has = n => esp.includes(n), gpios = esp.filter(n => /^\d+$/.test(n));
+    if (has("GND") && (has("3V3") || has("5V"))) out.push(["err", `SHORT: power and GND are joined (${list.map(m => m.title).join(", ")}).`]);
+    if (has("5V") && list.length > 1) out.push(["warn", `ESP 5V is connected to ${list.filter(m => m.pin.name !== "5V").map(m => m.title).join(", ")}. Modules here need 3V3.`]);
+    if (list.length > 1) for (const n of gpios) {
+      const g = +n;
+      if ([0, 3, 45, 46].includes(g)) out.push(["warn", `GPIO ${g} is a strapping pin (affects boot) and is connected.`]);
+      if ([19, 20].includes(g)) out.push(["warn", `GPIO ${g} is a USB pin and is connected.`]);
+      if (g >= 26 && g <= 37) out.push(["warn", `GPIO ${g} may be used by flash/PSRAM on the N8R2.`]);
+    }
+    for (const m of list) {
+      if (typeOf(m.part) === "esp32s3") continue;
+      const n = m.pin.name.toUpperCase();
+      if ((n === "VIN" || n === "VCC") && !has("3V3")) out.push([gpios.length || has("GND") ? "err" : "warn", `${m.title} is not connected to 3V3${gpios.length ? ` (it is on GPIO ${gpios.join(", ")}!)` : has("GND") ? " (it is on GND!)" : ""}.`]);
+      if (n === "GND" && !has("GND")) out.push([has("3V3") || gpios.length ? "err" : "warn", `${m.title} is not connected to GND${has("3V3") ? " (it is on 3V3!)" : gpios.length ? ` (it is on GPIO ${gpios.join(", ")}!)` : ""}.`]);
+    }
+  }
+  if (!out.length) out.push(["ok", "No problems found (layout check only, not a real circuit simulation)."]);
+  return out;
+}
+
+// ---------- view (zoom + pan) ----------
+const svgEl = document.getElementById("svg");
+function applyView() { svgEl.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); }
+function fitView() {
+  const cw = svgEl.clientWidth || 800, ch = svgEl.clientHeight || 600, ratio = cw / ch;
+  let w = W, h = H;
+  if (W / H > ratio) h = W / ratio; else w = H * ratio;
+  view = { x: (W - w) / 2, y: (H - h) / 2, w, h }; applyView();
+}
+function zoomAt(k, sx, sy) {
+  const nw = Math.min(Math.max(view.w * k, W / 10), W * 2), s = nw / view.w;
+  view = { x: sx - (sx - view.x) * s, y: sy - (sy - view.y) * s, w: view.w * s, h: view.h * s }; applyView();
+}
+function toSvg(e) {
+  const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svgEl.getScreenCTM().inverse());
+}
+svgEl.addEventListener("wheel", e => { e.preventDefault(); const p = toSvg(e); zoomAt(e.deltaY < 0 ? 0.85 : 1 / 0.85, p.x, p.y); }, { passive: false });
+document.getElementById("zIn").onclick = () => zoomAt(0.75, view.x + view.w / 2, view.y + view.h / 2);
+document.getElementById("zOut").onclick = () => zoomAt(1 / 0.75, view.x + view.w / 2, view.y + view.h / 2);
+document.getElementById("zFit").onclick = fitView;
+window.addEventListener("resize", () => { if (view) { const ratio = svgEl.clientWidth / svgEl.clientHeight, cx = view.x + view.w / 2; view.w = view.h * ratio; view.x = cx - view.w / 2; applyView(); } });
+
+// ---------- drawing ----------
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, attrs) {
+  const t = el("text", Object.assign({ x, y, fill: "#cfcfcf", "font-size": 12, "text-anchor": "middle", "dominant-baseline": "middle", "pointer-events": "none" }, attrs || {}), parent);
+  t.textContent = s; return t;
+}
+function scheduleRender() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; render(); }); }
+function render() {
+  svgEl.innerHTML = "";
+  svgEl.classList.toggle("holesTop", mode !== "select");
+  const rows = S.rows.top - S.rows.bottom + 1;
+  W = LEFT_PAD + (ROFF + BOARD_W) * P + 40; H = TOP_PAD + rows * P + 30;
+  if (!view) fitView();
+  const nets = computeNets(), hiRoot = netHi ? nets.root(netHi) : null;
+
+  for (const [b, off, cols] of [["L", 0, LCOL], ["R", ROFF, RCOL]]) {
+    const x0 = LEFT_PAD + off * P;
+    el("rect", { x: x0, y: TOP_PAD - P, width: BOARD_W * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
+    text(svgEl, x0 + BOARD_W * P / 2, TOP_PAD - 52, b === "L" ? "Left breadboard" : "Right breadboard", { "font-size": 15, "font-weight": 600, fill: "#eee" });
+    for (const [c, u] of Object.entries(cols)) text(svgEl, x0 + u * P, TOP_PAD - 30, c === "-" ? "−" : c, { fill: isRail(c) ? (c === "+" ? "#e5484d" : "#3e8ef7") : "#bbb", "font-weight": 600 });
+  }
+  for (let r = S.rows.top; r >= S.rows.bottom; r--)
+    if (r % 5 === 0 || r === S.rows.top || r === S.rows.bottom) text(svgEl, LEFT_PAD - 30, rowY(r), String(r), { fill: "#aaa" });
+  if (S.railGap) text(svgEl, LEFT_PAD - 30, rowY((S.railGap[0] + S.railGap[1]) / 2), "rail split", { fill: "#777", "font-size": 10 });
+
+  allHoles = [];
+  for (const [b, cols] of [["L", LCOL], ["R", RCOL]]) for (const c of Object.keys(cols)) for (let r = S.rows.top; r >= S.rows.bottom; r--) {
+    const h = `${b}:${c}${r}`; if (validHole(h)) allHoles.push(h);
+  }
+  for (const h of allHoles) {
+    const [x, y] = xy(h), c = parseHole(h).c;
+    el("circle", { cx: x, cy: y, r: 3, fill: isRail(c) ? (c === "+" ? "#e5484d" : "#3e8ef7") : "#7a7a7a" }, svgEl);
+  }
+  const hit = el("g", {}, svgEl);   // invisible click targets for holes
+  for (const h of allHoles) { const [x, y] = xy(h); const c = el("circle", { cx: x, cy: y, r: 9, fill: "transparent", class: "hole" }, hit); c.dataset.hole = h; }
+
+  for (const part of S.parts) {
+    const moving = (preview && preview.partId === part.id) || part.id === moveId;
+    drawPart(svgEl, part, moving ? 0.3 : 1);
+  }
+  for (const w of S.wires) {
+    const ov = preview && preview.wireId === w.id ? Object.assign({}, w, { [preview.end]: preview.hole }) : w;
+    drawWire(svgEl, ov, preview && preview.wireId === w.id);
+  }
+  // ghost while dragging / placing / moving
+  if (preview && preview.partId) {
+    const part = S.parts.find(p => p.id === preview.partId), spot = preview.hole && relocate(part, preview.hole, part.rot || 0);
+    if (spot) drawPart(svgEl, Object.assign({}, part, spot), 0.8, true);
+  }
+  if ((mode === "place" || mode === "move") && hover) {
+    const kind = mode === "place" ? placeKind : (S.parts.find(p => p.id === moveId) || {}).kind;
+    const pins = templatePins(kind, hover, rot, flipNow);
+    if (pins) drawPart(svgEl, { id: "_ghost", kind, rot, flip: flipNow, at: hover, pins, label: TEMPLATES[kind].label }, 0.7, true);
+    else { const [x, y] = xy(hover); el("circle", { cx: x, cy: y, r: 8, fill: "none", stroke: "#ff5c5c", "stroke-width": 2 }, svgEl); }
+  }
+  if (wireStart) { const [x, y] = xy(wireStart); el("circle", { cx: x, cy: y, r: 7, fill: "none", stroke: "#ffd166", "stroke-width": 2, "pointer-events": "none" }, svgEl); }
+  if (hiRoot) for (const h of allHoles) if (nets.root(h) === hiRoot) { const [x, y] = xy(h); el("circle", { cx: x, cy: y, r: 4.5, fill: "#ffd166", "pointer-events": "none" }, svgEl); }
+  if (mode !== "select") svgEl.appendChild(hit);   // holes on top so they can be clicked under wires/parts
+
+  if (!gesture) {   // side panels don't need updating mid-drag
+    document.getElementById("checks").innerHTML = runChecks(nets).map(([k, m]) => `<div class="${k}">${k === "ok" ? "✓" : k === "err" ? "✖" : "⚠"} ${esc(m)}</div>`).join("");
+    renderLog(); renderSel(nets); renderInv(); renderHint();
+  }
+}
+function drawWire(svg, w, dragging) {
+  if (!validHole(w.from) || !validHole(w.to)) return;
+  const [x1, y1] = xy(w.from), [x2, y2] = xy(w.to);
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, bend = Math.min(40, len * 0.15);
+  const d = `M${x1},${y1} Q${mx - dy / len * bend},${my + dx / len * bend} ${x2},${y2}`;
+  const sel = dragging || (selected && selected.kind === "wire" && selected.id === w.id);
+  const g = el("g", { class: "wire" }, svg); g.dataset.wire = w.id;
+  el("path", { d, fill: "none", stroke: "transparent", "stroke-width": 12 }, g);
+  if (sel) el("path", { d, fill: "none", stroke: "#ffd166", "stroke-width": 8, "stroke-linecap": "round", opacity: 0.5 }, g);
+  el("path", { d, fill: "none", stroke: COLORS[w.color] || w.color || "#ccc", "stroke-width": 3.2, "stroke-linecap": "round", "stroke-dasharray": w.status === "planned" ? "7 5" : "none" }, g);
+  for (const [end, x, y] of [["from", x1, y1], ["to", x2, y2]]) {
+    el("circle", { cx: x, cy: y, r: sel ? 5.5 : 4, fill: "#fff", stroke: sel ? "#ffd166" : "none", "stroke-width": 2, "pointer-events": "none" }, g);
+    const c = el("circle", { cx: x, cy: y, r: 11, fill: "transparent", class: "wend" }, g);   // big grab area
+    c.dataset.wire = w.id; c.dataset.end = end;
+  }
+}
+function drawPart(svg, part, opacity, ghost) {
+  const pins = partPins(part).filter(p => validHole(p.hole));
+  if (!pins.length) return;
+  const t = tplOf(part), type = t.type;
+  const sel = !ghost && selected && selected.kind === "part" && selected.id === part.id;
+  const g = el("g", { class: ghost ? "" : "part", opacity }, svg); if (!ghost) g.dataset.part = part.id;
+  if (ghost) g.setAttribute("pointer-events", "none");
+  const outline = sel ? "#ffd166" : "none";
+  if (type === "esp32s3") {
+    const a = parseHole(part.at), [xl] = xy(`L:F${a.r}`), [xr] = xy(`R:J${a.r}`);
+    const yt = rowY(a.r) - P * 0.9, yb = rowY(a.r - 21) + P * 0.9;
+    el("rect", { x: xl - P * 0.9, y: yt, width: xr - xl + P * 1.8, height: yb - yt, rx: 8, fill: "#2a2a2a", stroke: sel ? "#ffd166" : "#444", "stroke-width": sel ? 2 : 1 }, g);
+    el("rect", { x: (xl + xr) / 2 - 36, y: yt + 8, width: 72, height: 100, rx: 3, fill: "#bdb8ae" }, g);
+    text(g, (xl + xr) / 2, rowY(a.r - 9), part.label || "ESP32-S3", { fill: "#ddd", "font-size": 13 });
+    for (const dx of [-26, 26]) el("rect", { x: (xl + xr) / 2 + dx - 18, y: yb + 6, width: 36, height: 22, rx: 4, fill: "#8f8f8a" }, g);
+    for (const p of pins) {
+      const [x, y] = xy(p.hole), left = p.hole.startsWith("L");
+      el("circle", { cx: x, cy: y, r: 5, fill: "#f5a623" }, g);
+      if (p.name === "5V") el("circle", { cx: x, cy: y, r: 8, fill: "none", stroke: "#e5484d", "stroke-width": 2 }, g);
+      text(g, left ? x + 12 : x - 12, y, p.name, { "text-anchor": left ? "start" : "end", fill: "#eee" });
+    }
+    return;
+  }
+  const pts = pins.map(p => xy(p.hole));
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const r = part.rot || 0, dir = [[1, 0], [0, 1], [-1, 0], [0, -1]][(r / 90) % 4];
+  if (type === "resistor" || type === "ldr") {
+    const [[x1, y1], [x2, y2]] = pts;
+    el("line", { x1, y1, x2, y2, stroke: "#ccc", "stroke-width": 2 }, g);
+    el("line", { x1, y1, x2, y2, stroke: "transparent", "stroke-width": 14 }, g);
+    const ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+    if (type === "resistor") {
+      el("rect", { x: cx - 22, y: cy - 7, width: 44, height: 14, rx: 6, fill: "#f2c4b3", stroke: outline, "stroke-width": 2, transform: `rotate(${ang} ${cx} ${cy})` }, g);
+      text(g, cx + dir[0] * 16 + 12, cy + dir[1] * 16, part.label || t.label, { "text-anchor": "start", "font-size": 11, fill: "#f2c4b3" });
+    } else {
+      el("circle", { cx, cy, r: 11, fill: "#c0763a", stroke: sel ? "#ffd166" : "#7a4a22", "stroke-width": 2 }, g);
+      el("path", { d: `M${cx - 6},${cy - 4} q3,-5 6,0 t6,0 M${cx - 6},${cy + 3} q3,-5 6,0 t6,0`, fill: "none", stroke: "#5a3414", "stroke-width": 1.5 }, g);
+      text(g, cx + 16, cy, part.label || "LDR", { "text-anchor": "start", "font-size": 11, fill: "#e0a070" });
+    }
+  } else if (type === "led") {
+    const bx = cx + dir[0] * P * 1.1, by = cy + dir[1] * P * 1.1;
+    for (const [x, y] of pts) el("line", { x1: x, y1: y, x2: bx, y2: by, stroke: "#ccc", "stroke-width": 2 }, g);
+    el("circle", { cx: bx, cy: by, r: 10, fill: t.color || part.color || "#e5484d", stroke: outline, "stroke-width": 2 }, g);
+    const a = pins.find(p => p.name === "A");
+    if (a) { const [x, y] = xy(a.hole); text(g, x - dir[0] * 10 - 4, y - dir[1] * 10 - 6, "+", { fill: "#fff", "font-weight": 700 }); }
+  } else if (type === "button") {
+    const x0 = Math.min(...xs) - 6, y0 = Math.min(...ys) - 6, w = Math.max(...xs) - x0 + 6, h = Math.max(...ys) - y0 + 6;
+    el("rect", { x: x0, y: y0, width: w, height: h, rx: 4, fill: "#3a3a3a", stroke: sel ? "#ffd166" : "#555", "stroke-width": 2 }, g);
+    el("circle", { cx: x0 + w / 2, cy: y0 + h / 2, r: Math.min(w, h) / 3, fill: "#777" }, g);
+  } else {
+    const [depth, length] = t.size || part.size || [6, pins.length + 1];
+    let bx, by, bw, bh;
+    if (dir[0]) { bw = depth * P; bh = length * P; by = cy - bh / 2; bx = dir[0] > 0 ? Math.max(...xs) - P * 0.6 : Math.min(...xs) + P * 0.6 - bw; }
+    else { bw = length * P; bh = depth * P; bx = cx - bw / 2; by = dir[1] > 0 ? Math.max(...ys) - P * 0.6 : Math.min(...ys) + P * 0.6 - bh; }
+    el("rect", { x: bx, y: by, width: bw, height: bh, rx: 6, fill: t.fill || "#0e3a6b", "fill-opacity": 0.75, stroke: sel ? "#ffd166" : "#888", "stroke-width": sel ? 3 : 1.5 }, g);
+    text(g, bx + bw / 2, by + bh / 2, part.label || t.label, { fill: t.textFill || "#eef", "font-size": 13, "font-weight": 600 });
+    for (const p of pins) {
+      const [x, y] = xy(p.hole);
+      text(g, x - dir[0] * 14, y - dir[1] * 12, p.name, { "font-size": 10, fill: "#ffd9a0", "text-anchor": dir[0] > 0 ? "end" : dir[0] < 0 ? "start" : "middle" });
+    }
+  }
+  for (const p of pins) { const [x, y] = xy(p.hole); el("circle", { cx: x, cy: y, r: 4.5, fill: "#f5a623" }, g); }
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------- side panels ----------
+function renderLog() {
+  document.getElementById("log").innerHTML = (S.log || []).slice().reverse().map(m =>
+    `<div class="msg"><span class="by you">${esc(m.by)}</span> <span class="muted">${esc(m.date || "")}</span><div>${esc(m.text)}</div></div>`).join("") || `<div class="muted">No messages yet.</div>`;
+}
+function renderInv() {
+  const box = document.getElementById("inv");
+  box.innerHTML = (S.inventory || []).map(it => {
+    const placed = S.parts.filter(p => p.kind === it.kind).length, can = TEMPLATES[it.kind] && TEMPLATES[it.kind].pins;
+    const owned = it.owned == null ? "?" : it.owned;
+    return `<div class="inv"><div>${esc(it.name)}<div class="muted">${can || it.kind === "esp32s3" ? `on board: ${placed} / owned: ${owned}` : `owned: ${owned}`}</div></div>
+      <div>${can ? `<button class="small ${mode === "place" && placeKind === it.kind ? "on" : ""}" data-place="${esc(it.kind)}">Place</button>` : ""}</div></div>`;
+  }).join("");
+  box.querySelectorAll("[data-place]").forEach(b => b.onclick = () => setMode(mode === "place" && placeKind === b.dataset.place ? "select" : "place", b.dataset.place));
+}
+function renderHint() {
+  const hints = {
+    select: "Drag a part or a wire’s white end to move it · drag empty space to pan · mouse wheel to zoom · R rotates the selected part · Delete removes it.",
+    inspect: "Inspect: click any hole (even under a wire) to light up everything electrically connected to it.",
+    wire: wireStart ? `Wire from ${wireStart}: click the second hole (Esc cancels).` : "Wire: click the first hole.",
+    place: `Placing ${TEMPLATES[placeKind]?.label || ""}: click the hole for pin 1 (${TEMPLATES[placeKind]?.pins?.[0]?.[0] || ""}). R = rotate (${rot}°), F = flip pin order${flipNow ? " (flipped)" : ""}, Esc = cancel.`,
+    move: `Moving: click the new hole for pin 1. R = rotate (${rot}°), F = flip, Esc = cancel.`,
+  };
+  document.getElementById("hint").textContent = hints[mode] || "";
+  for (const [id, m] of [["mSelect", "select"], ["mInspect", "inspect"], ["mWire", "wire"]]) document.getElementById(id).classList.toggle("on", mode === m);
+}
+function rotatePart(p) {
+  if (!(TEMPLATES[p.kind] && TEMPLATES[p.kind].pins)) return flash("This part can't be rotated.");
+  const nr = ((p.rot || 0) + 90) % 360, spot = relocate(p, pin1(p), nr);
+  if (!spot) return flash("Can't rotate here: a pin would land off the board.");
+  Object.assign(p, spot, { rot: nr }); change(`rotated ${p.label || p.id} to ${nr}°`);
+}
+function flipPart(p) {
+  if (!(TEMPLATES[p.kind] && TEMPLATES[p.kind].pins)) return flash("This part can't be flipped.");
+  const spot = relocate(p, pin1(p), p.rot || 0, !p.flip);
+  if (!spot) return flash("Can't flip here: a pin would land off the board.");
+  Object.assign(p, spot); change(`flipped ${p.label || p.id} (pin order ${p.flip ? "reversed" : "normal"})`);
+}
+function deleteSelected() {
+  if (!selected) return;
+  if (selected.kind === "wire") {
+    const w = S.wires.find(x => x.id === selected.id); if (!w) return;
+    S.wires = S.wires.filter(x => x !== w); selected = null; change(`deleted wire ${w.id} "${w.label || ""}" ${w.from} → ${w.to}`);
+  } else if (selected.kind === "part") {
+    const p = S.parts.find(x => x.id === selected.id); if (!p || !confirm(`Remove ${p.label || p.id} from the board?`)) return;
+    S.parts = S.parts.filter(x => x !== p); selected = null; change(`removed ${p.label || p.id} from the board`);
+  }
+}
+function renderSel(nets) {
+  const box = document.getElementById("sel");
+  if (!selected) { box.innerHTML = `<span class="muted">Nothing selected. Click a wire or part, or use Inspect holes.</span>`; return; }
+  if (selected.kind === "hole") {
+    const r = nets.root(selected.id), m = nets.members[r] || [];
+    const wires = S.wires.filter(w => validHole(w.from) && validHole(w.to) && nets.root(w.from) === r);
+    box.innerHTML = `<b>${esc(selected.id)}</b><div class="muted">Yellow holes are all one electrical connection.</div>` +
+      `<div>Pins on it:</div><ul>${m.map(x => `<li>${esc(x.title)}</li>`).join("") || "<li class='muted'>none</li>"}</ul>` +
+      `<div>Wires on it:</div><ul>${wires.map(w => `<li>${esc(w.label || w.id)}</li>`).join("") || "<li class='muted'>none</li>"}</ul>`;
+  } else if (selected.kind === "wire") {
+    const w = S.wires.find(x => x.id === selected.id); if (!w) { selected = null; return renderSel(nets); }
+    box.innerHTML = `<b>Wire ${esc(w.id)}</b><div>${esc(w.from)} → ${esc(w.to)}</div><div class="muted">Drag a white end to move it.</div>
+      <div class="row"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
+      <div class="row"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
+      <select id="eStatus"><option${w.status === "planned" ? " selected" : ""}>planned</option><option${w.status !== "planned" ? " selected" : ""}>built</option></select>
+      <button id="eSave">Save</button><button id="eDel">Delete</button></div>`;
+    document.getElementById("eSave").onclick = () => {
+      const before = `${w.label}/${w.color}/${w.status}`;
+      w.label = document.getElementById("eLabel").value; w.color = document.getElementById("eColor").value; w.status = document.getElementById("eStatus").value;
+      change(`edited wire ${w.id} (${before} → ${w.label}/${w.color}/${w.status})`);
+    };
+    document.getElementById("eDel").onclick = deleteSelected;
+  } else if (selected.kind === "part") {
+    const p = S.parts.find(x => x.id === selected.id); if (!p) { selected = null; return renderSel(nets); }
+    const rotatable = TEMPLATES[p.kind] && TEMPLATES[p.kind].pins;
+    box.innerHTML = `<b>${esc(p.label || p.id)}</b> <span class="muted">(${esc(p.kind || p.type)})</span>
+      <ul>${typeOf(p) === "esp32s3" ? `<li>3V3 pin at ${esc(p.at)}</li>` : partPins(p).map(x => `<li>${esc(x.name)}: ${esc(x.hole)}</li>`).join("")}</ul>
+      <div class="muted">Drag it to move it.</div>
+      <div class="row"><input id="pLabel" value="${esc(p.label || "")}" size="18"><button id="pSave">Rename</button></div>
+      <div class="row">${rotatable ? `<button id="pRot">Rotate (R)</button><button id="pFlip">Flip (F)</button>` : ""}<button id="pDel">Remove from board</button></div>`;
+    document.getElementById("pSave").onclick = () => { const old = p.label; p.label = document.getElementById("pLabel").value; change(`renamed ${p.id}: ${old} → ${p.label}`); };
+    if (rotatable) { document.getElementById("pRot").onclick = () => rotatePart(p); document.getElementById("pFlip").onclick = () => flipPart(p); }
+    document.getElementById("pDel").onclick = deleteSelected;
+  }
+}
+
+// ---------- editing + saving ----------
+const today = () => new Date().toISOString().slice(0, 10);
+function change(desc) { (S.log ||= []).push({ by: "you", date: today(), text: desc }); render(); queueSave(); }
+function queueSave() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); setStatus("saving…"); }
+async function save() {
+  if (saving) { saveTimer = setTimeout(save, 500); return; }
+  saving = true;
+  try {
+    const res = await fetch("layout.json", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    dirty = false;
+    lastText = await (await fetch("layout.json", { cache: "no-store" })).text();
+    setStatus("saved " + new Date().toLocaleTimeString());
+  } catch (e) {
+    // Keep the edits in this tab and keep retrying until the server is back.
+    setStatus("NOT saved: server not running. Start tools/breadboard_server.py. Your changes are kept in this tab; don't close it.", true);
+    clearTimeout(saveTimer); saveTimer = setTimeout(save, 3000);
+  }
+  saving = false;
+}
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+function setStatus(s, bad) { const e = document.getElementById("status"); e.textContent = s; e.className = bad ? "err" : ""; }
+function flash(s) { setStatus(s, true); setTimeout(() => { if (!dirty) setStatus(""); }, 3000); }
+function nextId(prefix, list) { let n = 1; const ids = new Set(list.map(x => x.id)); while (ids.has(prefix + n)) n++; return prefix + n; }
+function setMode(m, kind) {
+  mode = m; wireStart = null; hover = null;
+  if (m === "place") { placeKind = kind; rot = 0; flipNow = false; }
+  if (m !== "move") moveId = null;
+  if (m !== "inspect") netHi = null;
+  render();
+}
+
+// ---------- mouse: click, drag to move, drag to pan ----------
+function clickAt(target) {
+  const hole = target.closest(".hole"), wire = target.closest(".wire"), part = target.closest(".part");
+  const h = hole && hole.dataset.hole;
+  if (mode === "wire") {
+    if (!h) return;
+    if (!wireStart) { wireStart = h; return render(); }
+    if (h === wireStart) { wireStart = null; return render(); }
+    const w = { id: nextId("w", S.wires), from: wireStart, to: h, color: document.getElementById("wColor").value,
+      label: document.getElementById("wLabel").value.trim(), status: document.getElementById("wStatus").value };
+    S.wires.push(w); wireStart = null; selected = { kind: "wire", id: w.id };
+    return change(`added ${w.status} wire ${w.id} "${w.label}" ${w.from} → ${w.to} (${w.color})`);
+  }
+  if (mode === "place" || mode === "move") {
+    if (!h) return;
+    const kind = mode === "place" ? placeKind : S.parts.find(p => p.id === moveId).kind;
+    const pins = templatePins(kind, h, rot, flipNow);
+    if (!pins) return flash("Doesn't fit there: a pin would land off the board. Try another hole or press R.");
+    if (mode === "place") {
+      const t = TEMPLATES[kind], p = { id: nextId(kind + "_", S.parts), kind, at: h, rot, flip: flipNow, label: t.label, pins };
+      S.parts.push(p); selected = { kind: "part", id: p.id }; mode = "select";
+      return change(`placed ${t.label} (${p.id}) with ${t.pins[0][0]} at ${h}, rotated ${rot}°`);
+    }
+    const p = S.parts.find(x => x.id === moveId); Object.assign(p, { at: h, rot, flip: flipNow, pins }); selected = { kind: "part", id: p.id };
+    mode = "select"; moveId = null;
+    return change(`moved ${p.label || p.id}: pin 1 now at ${h}, rotated ${rot}°`);
+  }
+  if (mode === "inspect") { selected = h ? { kind: "hole", id: h } : null; netHi = h || null; return render(); }
+  if (wire) selected = { kind: "wire", id: wire.dataset.wire };
+  else if (part) selected = { kind: "part", id: part.dataset.part };
+  else if (h) { selected = { kind: "hole", id: h }; netHi = h; return render(); }
+  else selected = null;
+  netHi = null; render();
+}
+svgEl.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  const p = toSvg(e), end = e.target.closest(".wend"), part = e.target.closest(".part");
+  gesture = { x0: e.clientX, y0: e.clientY, moved: false, target: e.target, view0: Object.assign({}, view) };
+  if (mode === "select" && end) gesture.drag = { wireId: end.dataset.wire, end: end.dataset.end };
+  else if (mode === "select" && part && typeOf(S.parts.find(x => x.id === part.dataset.part)) !== "esp32s3") {   // the ESP32 is locked: too easy to drag by accident
+    const pt = S.parts.find(x => x.id === part.dataset.part), [hx, hy] = xy(pin1(pt));
+    gesture.drag = { partId: pt.id, ox: p.x - hx, oy: p.y - hy };
+  }
+  svgEl.setPointerCapture(e.pointerId);
+});
+svgEl.addEventListener("pointermove", e => {
+  const tip = document.getElementById("tip"), holeEl = e.target.closest && e.target.closest(".hole");
+  if (!gesture) {
+    const h = holeEl ? holeEl.dataset.hole : null;
+    if ((mode === "place" || mode === "move") && h !== hover) { hover = h; scheduleRender(); }
+    if (h) { tip.textContent = h; tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px"; }
+    else tip.style.display = "none";
+    return;
+  }
+  if (!gesture.moved && Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) < 4) return;
+  gesture.moved = true; tip.style.display = "none";
+  const p = toSvg(e), d = gesture.drag;
+  if (d && d.wireId) {
+    preview = { wireId: d.wireId, end: d.end, hole: nearestHole(p.x, p.y) || S.wires.find(w => w.id === d.wireId)[d.end] };
+    scheduleRender();
+  } else if (d && d.partId) {
+    preview = { partId: d.partId, hole: nearestHole(p.x - d.ox, p.y - d.oy, P * 1.5) };
+    scheduleRender();
+  } else if (mode !== "place") {   // pan
+    svgEl.classList.add("panning");
+    const k = gesture.view0.w / svgEl.clientWidth;
+    view.x = gesture.view0.x - (e.clientX - gesture.x0) * k; view.y = gesture.view0.y - (e.clientY - gesture.y0) * k; applyView();
+  }
+});
+svgEl.addEventListener("pointerup", () => {
+  const g = gesture; gesture = null; svgEl.classList.remove("panning");
+  if (!g) return;
+  if (!g.moved) { preview = null; return clickAt(g.target); }
+  const pv = preview; preview = null;
+  if (pv && pv.wireId) {
+    const w = S.wires.find(x => x.id === pv.wireId), old = w[pv.end];
+    selected = { kind: "wire", id: w.id };
+    if (pv.hole && pv.hole !== old) { w[pv.end] = pv.hole; return change(`moved ${pv.end === "from" ? "start" : "end"} of wire ${w.id} "${w.label || ""}" ${old} → ${pv.hole}`); }
+  } else if (pv && pv.partId) {
+    const part = S.parts.find(x => x.id === pv.partId), old = pin1(part), spot = pv.hole && relocate(part, pv.hole, part.rot || 0);
+    selected = { kind: "part", id: part.id };
+    if (spot && pv.hole !== old) { Object.assign(part, spot); return change(`moved ${part.label || part.id}: pin 1 ${old} → ${pv.hole}`); }
+    if (!spot) flash("Doesn't fit there: a pin would land off the board.");
+  }
+  render();
+});
+svgEl.addEventListener("pointerleave", () => { document.getElementById("tip").style.display = "none"; });
+
+document.getElementById("mSelect").onclick = () => setMode("select");
+document.getElementById("mInspect").onclick = () => setMode(mode === "inspect" ? "select" : "inspect");
+document.getElementById("mWire").onclick = () => setMode(mode === "wire" ? "select" : "wire");
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea, select")) return;
+  if (e.key === "Escape") setMode("select");
+  else if (e.key === "r" || e.key === "R") {
+    if (mode === "place" || mode === "move") { rot = (rot + 90) % 360; render(); }
+    else if (selected && selected.kind === "part") rotatePart(S.parts.find(p => p.id === selected.id));
+  }
+  else if (e.key === "f" || e.key === "F") {
+    if (mode === "place" || mode === "move") { flipNow = !flipNow; render(); }
+    else if (selected && selected.kind === "part") flipPart(S.parts.find(p => p.id === selected.id));
+  }
+  else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
+  else if (e.key === "+" || e.key === "=") document.getElementById("zIn").click();
+  else if (e.key === "-") document.getElementById("zOut").click();
+  else if (e.key === "0") fitView();
+});
+document.getElementById("addNote").onclick = () => {
+  const t = document.getElementById("note").value.trim(); if (!t) return;
+  document.getElementById("note").value = ""; change(t);
+};
+
+// ---------- load + watch the file (it can also be edited by hand) ----------
+async function load(first) {
+  try {
+    const t = await (await fetch("layout.json", { cache: "no-store" })).text();
+    if (t === lastText || saving || dirty || gesture) return;   // never overwrite unsaved edits
+    S = JSON.parse(t); S.parts ||= []; S.wires ||= []; S.log ||= []; S.inventory ||= []; S.rows ||= { top: 60, bottom: -2 };
+    const changed = !!lastText; lastText = t;
+    render();
+    setStatus(changed ? "updated from file " + new Date().toLocaleTimeString() : "loaded");
+  } catch (e) { if (first) setStatus("Could not load layout.json: start tools/breadboard_server.py", true); }
+}
+load(true);
+setInterval(load, 2000);
+</script>
+</body>
+</html>
