@@ -37,9 +37,9 @@
     {"id": "w8", "from": "L:J48", "to": "L:-48", "color": "gray", "label": "LED cathode → − rail", "status": "built"},
     {"id": "w9", "from": "L:J46", "to": "L:-46", "color": "gray", "label": "Button → − rail", "status": "built"},
     {"id": "w10", "from": "L:G36", "to": "L:C44", "color": "green", "label": "GPIO 7 → button", "status": "built"},
-    {"id": "w11", "from": "L:+33", "to": "L:G12", "color": "purple", "label": "AHT10 VIN", "status": "planned"},
-    {"id": "w12", "from": "L:G13", "to": "L:-33", "color": "gray", "label": "AHT10 GND", "status": "planned"},
-    {"id": "w13", "from": "L:I28", "to": "L:G14", "color": "green", "label": "AHT10 SCL", "status": "planned"},
-    {"id": "w14", "from": "L:G15", "to": "L:I31", "color": "blue", "label": "AHT SDA", "status": "planned"}
+    {"id": "w11", "from": "L:+33", "to": "L:G12", "color": "purple", "label": "AHT10 VIN", "status": "built"},
+    {"id": "w12", "from": "L:G13", "to": "L:-33", "color": "gray", "label": "AHT10 GND", "status": "built"},
+    {"id": "w13", "from": "L:I28", "to": "L:G14", "color": "green", "label": "AHT10 SCL", "status": "built"},
+    {"id": "w14", "from": "L:G15", "to": "L:I31", "color": "blue", "label": "AHT SDA", "status": "built"}
   ]
 }
