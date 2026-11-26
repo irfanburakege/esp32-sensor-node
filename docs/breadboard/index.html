@@ -44,6 +44,20 @@
   #tip { position: fixed; pointer-events: none; background: #000d; border: 1px solid #555; border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; z-index: 5; }
   .hole { cursor: pointer; } .wire, .part { cursor: move; } .wend { cursor: crosshair; }
   ul { margin: 4px 0; padding-left: 18px; }
+  #viewBanner { display: none; width: 100%; background: #3b2a00; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 10px; align-items: center; gap: 10px; flex-wrap: wrap; }
+  body.viewing #viewBanner { display: flex; }
+  body.viewing .edit { display: none !important; }
+  body.viewing #boardWrap { border-color: var(--accent); }
+  .step { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: start; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 4px; }
+  .step:last-child { border-bottom: 0; }
+  .step:hover { background: #26262a; } .step.on { background: #3b2a00; }
+  .step .n { font-weight: 700; color: var(--accent); }
+  .step.done { opacity: .6; } .step.done .n { color: var(--ok); }
+  .hole-ref { font-family: ui-monospace, Consolas, monospace; background: #2a2a2d; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .snap { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .snap:last-child { border-bottom: 0; }
+  .snap.on { background: #3b2a00; border-radius: 4px; padding: 6px 4px; }
+  #histList { max-height: 260px; overflow: auto; }
   @media (max-width: 900px) { body { display: block; } main { flex-direction: column; } #boardWrap { height: 75vh; } aside { flex-basis: auto; } }
 </style>
 </head>
@@ -53,16 +67,18 @@
   <button id="mSelect" title="Drag parts and wire ends to move them">Select / move</button>
   <button id="mInspect" title="Click any hole, even under a wire, to see what it is connected to">Inspect holes</button>
   <div class="sep"></div>
-  <button id="mWire" title="Click two holes to add a wire">+ Wire</button>
-  <select id="wColor" title="Wire colour">
+  <button id="mWire" class="edit" title="Click two holes to add a wire">+ Wire</button>
+  <select id="wColor" class="edit" title="Wire colour">
     <option>red</option><option>black</option><option>gray</option><option>green</option><option>pink</option><option>purple</option>
     <option>blue</option><option>yellow</option><option>orange</option><option>white</option>
   </select>
-  <select id="wStatus" title="Built = really on the board. Planned = proposal, shown dashed.">
+  <select id="wStatus" class="edit" title="For new wires and parts. Built = really on the board. Planned = proposal (wires dashed, parts faded); it shows up in Build steps.">
     <option value="planned">planned</option><option value="built">built</option>
   </select>
-  <input id="wLabel" placeholder="wire label (e.g. AHT10 SDA)" size="20">
+  <input id="wLabel" class="edit" placeholder="wire label (e.g. AHT10 SDA)" size="20">
   <span id="status">loading…</span>
+  <div id="viewBanner"><b>Viewing snapshot: <span id="vbName"></span></b><span class="muted" id="vbMeta"></span>
+    <span class="muted">Read-only. The live layout is not changed.</span><button id="vbBack">Back to live layout</button></div>
   <div id="hint"></div>
 </header>
 <main>
@@ -71,15 +87,20 @@
     <div id="zoomBox"><button id="zOut" title="Zoom out">−</button><button id="zIn" title="Zoom in">+</button><button id="zFit" class="wide" title="Show the whole board">Fit</button></div>
   </div>
   <aside>
+    <section><h2>Build steps</h2><div id="build"></div></section>
     <section><h2>Selected</h2><div id="sel"></div></section>
     <section><h2>Checks</h2><div id="checks"></div></section>
-    <section><h2>Parts I own</h2><div id="inv"></div>
-      <div class="muted">“Place”, then click the hole for its first pin (R rotates). Placed parts can be dragged.</div></section>
-    <section><h2>Messages &amp; changes</h2>
-      <div id="log"></div>
-      <textarea id="note" placeholder="Write a note…"></textarea>
-      <div class="row"><button id="addNote">Add note</button><span class="muted">Saved to layout.json.</span></div>
+    <section><h2>History</h2>
+      <div id="histDiff"></div>
+      <div class="edit">
+        <div class="row"><input id="snapName" placeholder="snapshot name (e.g. Phase 4b wired)" size="26"></div>
+        <div class="row"><input id="snapNote" placeholder="note (optional)" size="26"><button id="snapSave">Save snapshot</button></div>
+        <div class="muted">Saves a copy of the current layout to the server's history. Viewing one never changes the live layout.</div>
+      </div>
+      <div id="histList"></div>
     </section>
+    <section class="edit"><h2>Parts I own</h2><div id="inv"></div>
+      <div class="muted">“Place”, then click the hole for its first pin (R rotates). Placed parts can be dragged.</div></section>
   </aside>
 </main>
 <div id="tip"></div>
@@ -121,6 +142,9 @@ let S = null, lastText = "", W = 800, H = 800, view = null, allHoles = [];
 let mode = "select", wireStart = null, placeKind = null, moveId = null, rot = 0, flipNow = false, hover = null;
 let selected = null, netHi = null, saveTimer = null, saving = false, dirty = false;
 let gesture = null, preview = null, rafPending = false;
+let viewing = null, liveCopy = null, snapshots = [], focus = null;   // viewing = read-only snapshot shown instead of the live layout
+const isPlanned = x => x.status === "planned";   // parts without a status are built
+const onSteps = x => isPlanned(x) || !!x.built;   // still to build, or built through Build steps (x.built = date)
 
 function parseHole(h) {
   const m = /^([LR]):([A-J]|\+|-)(-?\d+)$/.exec(String(h || ""));
@@ -302,7 +326,7 @@ function render() {
 
   for (const part of S.parts) {
     const moving = (preview && preview.partId === part.id) || part.id === moveId;
-    drawPart(svgEl, part, moving ? 0.3 : 1);
+    drawPart(svgEl, part, moving ? 0.3 : isPlanned(part) ? 0.65 : 1);
   }
   for (const w of S.wires) {
     const ov = preview && preview.wireId === w.id ? Object.assign({}, w, { [preview.end]: preview.hole }) : w;
@@ -321,11 +345,19 @@ function render() {
   }
   if (wireStart) { const [x, y] = xy(wireStart); el("circle", { cx: x, cy: y, r: 7, fill: "none", stroke: "#ffd166", "stroke-width": 2, "pointer-events": "none" }, svgEl); }
   if (hiRoot) for (const h of allHoles) if (nets.root(h) === hiRoot) { const [x, y] = xy(h); el("circle", { cx: x, cy: y, r: 4.5, fill: "#ffd166", "pointer-events": "none" }, svgEl); }
+  if (focus) for (const f of focus.holes) if (validHole(f.hole)) {   // build step: ring the exact holes
+    const [x, y] = xy(f.hole), g = el("g", { "pointer-events": "none" }, svgEl);
+    const ring = el("circle", { cx: x, cy: y, r: 9, fill: "none", stroke: "#ffd166", "stroke-width": 3 }, g);
+    el("animate", { attributeName: "r", values: "8;13;8", dur: "1.2s", repeatCount: "indefinite" }, ring);
+    const left = x < W / 2, lbl = `${f.label}: ${f.hole.slice(2)}`;
+    el("rect", { x: left ? x - 18 - lbl.length * 7 : x + 18, y: y - 10, width: lbl.length * 7 + 8, height: 20, rx: 4, fill: "#000c", stroke: "#ffd166" }, g);
+    text(g, left ? x - 14 - lbl.length * 3.5 : x + 22 + lbl.length * 3.5, y, lbl, { fill: "#ffd166", "font-size": 12, "font-weight": 700 });
+  }
   if (mode !== "select") svgEl.appendChild(hit);   // holes on top so they can be clicked under wires/parts
 
   if (!gesture) {   // side panels don't need updating mid-drag
     document.getElementById("checks").innerHTML = runChecks(nets).map(([k, m]) => `<div class="${k}">${k === "ok" ? "✓" : k === "err" ? "✖" : "⚠"} ${esc(m)}</div>`).join("");
-    renderLog(); renderSel(nets); renderInv(); renderHint();
+    renderSel(nets); renderInv(); renderHint(); renderBuild(); renderHistory();
   }
 }
 function drawWire(svg, w, dragging) {
@@ -406,15 +438,14 @@ function drawPart(svg, part, opacity, ghost) {
       text(g, x - dir[0] * 14, y - dir[1] * 12, p.name, { "font-size": 10, fill: "#ffd9a0", "text-anchor": dir[0] > 0 ? "end" : dir[0] < 0 ? "start" : "middle" });
     }
   }
-  for (const p of pins) { const [x, y] = xy(p.hole); el("circle", { cx: x, cy: y, r: 4.5, fill: "#f5a623" }, g); }
+  for (const p of pins) {
+    const [x, y] = xy(p.hole); el("circle", { cx: x, cy: y, r: 4.5, fill: "#f5a623" }, g);
+    if (isPlanned(part) && !ghost) el("circle", { cx: x, cy: y, r: 8, fill: "none", stroke: "#f5a623", "stroke-width": 1.5, "stroke-dasharray": "3 3" }, g);
+  }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // ---------- side panels ----------
-function renderLog() {
-  document.getElementById("log").innerHTML = (S.log || []).slice().reverse().map(m =>
-    `<div class="msg"><span class="by you">${esc(m.by)}</span> <span class="muted">${esc(m.date || "")}</span><div>${esc(m.text)}</div></div>`).join("") || `<div class="muted">No messages yet.</div>`;
-}
 function renderInv() {
   const box = document.getElementById("inv");
   box.innerHTML = (S.inventory || []).map(it => {
@@ -470,8 +501,8 @@ function renderSel(nets) {
   } else if (selected.kind === "wire") {
     const w = S.wires.find(x => x.id === selected.id); if (!w) { selected = null; return renderSel(nets); }
     box.innerHTML = `<b>Wire ${esc(w.id)}</b><div>${esc(w.from)} → ${esc(w.to)}</div><div class="muted">Drag a white end to move it.</div>
-      <div class="row"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
-      <div class="row"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
+      <div class="row edit"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
+      <div class="row edit"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
       <select id="eStatus"><option${w.status === "planned" ? " selected" : ""}>planned</option><option${w.status !== "planned" ? " selected" : ""}>built</option></select>
       <button id="eSave">Save</button><button id="eDel">Delete</button></div>`;
     document.getElementById("eSave").onclick = () => {
@@ -483,20 +514,154 @@ function renderSel(nets) {
   } else if (selected.kind === "part") {
     const p = S.parts.find(x => x.id === selected.id); if (!p) { selected = null; return renderSel(nets); }
     const rotatable = TEMPLATES[p.kind] && TEMPLATES[p.kind].pins;
-    box.innerHTML = `<b>${esc(p.label || p.id)}</b> <span class="muted">(${esc(p.kind || p.type)})</span>
-      <ul>${typeOf(p) === "esp32s3" ? `<li>3V3 pin at ${esc(p.at)}</li>` : partPins(p).map(x => `<li>${esc(x.name)}: ${esc(x.hole)}</li>`).join("")}</ul>
-      <div class="muted">Drag it to move it.</div>
-      <div class="row"><input id="pLabel" value="${esc(p.label || "")}" size="18"><button id="pSave">Rename</button></div>
-      <div class="row">${rotatable ? `<button id="pRot">Rotate (R)</button><button id="pFlip">Flip (F)</button>` : ""}<button id="pDel">Remove from board</button></div>`;
+    const isEsp = typeOf(p) === "esp32s3";
+    box.innerHTML = `<b>${esc(p.label || p.id)}</b> <span class="muted">(${esc(p.kind || p.type)}${isEsp ? "" : ", " + (p.status || "built")})</span>
+      <ul>${isEsp ? `<li>3V3 pin at ${esc(p.at)}</li>` : partPins(p).map(x => `<li>${esc(x.name)}: ${esc(x.hole)}</li>`).join("")}</ul>
+      <div class="muted edit">Drag it to move it.</div>
+      <div class="row edit"><input id="pLabel" value="${esc(p.label || "")}" size="18"><button id="pSave">Rename</button>${isEsp ? "" : `<button id="pStat">Mark ${isPlanned(p) ? "built" : "planned"}</button>`}</div>
+      <div class="row edit">${rotatable ? `<button id="pRot">Rotate (R)</button><button id="pFlip">Flip (F)</button>` : ""}<button id="pDel">Remove from board</button></div>`;
+    if (!isEsp) document.getElementById("pStat").onclick = () => { p.status = isPlanned(p) ? "built" : "planned"; change(`marked ${p.label || p.id} ${p.status}`); };
     document.getElementById("pSave").onclick = () => { const old = p.label; p.label = document.getElementById("pLabel").value; change(`renamed ${p.id}: ${old} → ${p.label}`); };
     if (rotatable) { document.getElementById("pRot").onclick = () => rotatePart(p); document.getElementById("pFlip").onclick = () => flipPart(p); }
     document.getElementById("pDel").onclick = deleteSelected;
   }
 }
 
+// ---------- build steps: exact holes for everything still "planned" ----------
+const SIDE = { L: "left board", R: "right board" };
+const LEG = { led: { A: "A, long leg (+)", C: "C, short leg (−, flat side)" } };
+function espNote(h) {   // "(GPIO 4's row)" when an ESP32 pin sits in the same 5-hole strip
+  if (isRail(parseHole(h).c)) return "";
+  for (const part of S.parts) if (typeOf(part) === "esp32s3") for (const pin of partPins(part))
+    if (pin.hole !== h && validHole(pin.hole) && strip(pin.hole) === strip(h)) return ` <span class="muted">(${esc(pinTitle(part, pin))}'s row)</span>`;
+  return "";
+}
+function holeText(h) {
+  const p = parseHole(h); if (!p) return esc(h);
+  const where = isRail(p.c) ? `${p.c === "+" ? "+ (red)" : "− (blue)"} rail, row ${p.r}` : `${p.c}${p.r}`;
+  return `${SIDE[p.b]} <span class="hole-ref">${esc(where)}</span>${espNote(h)}`;
+}
+function buildSteps() {
+  const steps = [];
+  for (const p of S.parts) if (onSteps(p)) {
+    const t = typeOf(p), pins = partPins(p);
+    const hint = t === "resistor" || t === "ldr" ? "Either way round." : t === "led" ? "The long leg goes in A." : t === "module" ? "Match the pin names printed on the module." : "";
+    steps.push({ kind: "part", id: p.id, done: !isPlanned(p), title: `Place ${p.label || p.id}`, hint,
+      lines: pins.map(x => `${esc((LEG[t] || {})[x.name] || "pin " + x.name)} → ${holeText(x.hole)}`),
+      holes: pins.map(x => ({ hole: x.hole, label: x.name })) });
+  }
+  for (const w of S.wires) if (onSteps(w)) {
+    const col = w.color ? w.color[0].toUpperCase() + w.color.slice(1) + " wire" : "Wire";
+    steps.push({ kind: "wire", id: w.id, done: !isPlanned(w), title: `${col}${w.label ? ": " + w.label : ""}`, hint: "",
+      lines: [`from ${holeText(w.from)}`, `to ${holeText(w.to)}`], holes: [{ hole: w.from, label: "from" }, { hole: w.to, label: "to" }] });
+  }
+  return steps;
+}
+function renderBuild() {
+  const box = document.getElementById("build"), steps = buildSteps();
+  if (!steps.length) { box.innerHTML = `<span class="muted">Nothing to build. Parts and wires added as “planned” show up here.</span>`; return; }
+  const left = steps.filter(s => !s.done).length;
+  box.innerHTML = `<div class="muted">${left ? `${left} of ${steps.length} left. ` : "All steps done. "}Build in this order. Click a step to zoom to it and ring its holes on the board.${viewing ? "" : " Press “Done” once it's really on your board (press again to undo)."}</div>` +
+    steps.map((s, i) => `<div class="step${s.done ? " done" : ""}${focus && focus.id === s.id ? " on" : ""}" data-step="${i}"><span class="n">${i + 1}</span>
+      <div><b>${esc(s.title)}</b>${s.lines.map(l => `<div>${l}</div>`).join("")}${s.hint ? `<div class="muted">${esc(s.hint)}</div>` : ""}</div>
+      <div>${viewing ? (s.done ? `<span class="ok">✓ Done</span>` : "") : `<button class="small${s.done ? " on" : ""}" data-done="1">${s.done ? "✓ Done" : "Done"}</button>`}</div></div>`).join("");
+  box.querySelectorAll("[data-step]").forEach(d => d.onclick = e => {
+    const s = steps[+d.dataset.step];
+    if (e.target.closest("[data-done]")) return markBuilt(s);
+    if (focus && focus.id === s.id) { focus = null; return render(); }
+    focus = { id: s.id, holes: s.holes }; zoomTo(s.holes.map(x => x.hole)); render();
+  });
+}
+function markBuilt(s) {   // toggles: Done ⇄ not done. "built" (a date) keeps the item in Build steps.
+  const item = (s.kind === "part" ? S.parts : S.wires).find(x => x.id === s.id); if (!item) return;
+  if (isPlanned(item)) { item.status = "built"; item.built = today(); change(`built ${s.kind} ${s.id} "${item.label || ""}"`); }
+  else { item.status = "planned"; delete item.built; change(`un-done ${s.kind} ${s.id} "${item.label || ""}"`); }
+}
+function zoomTo(holes) {
+  const pts = holes.filter(validHole).map(xy); if (!pts.length) return;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), pad = P * 6;
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const ratio = (svgEl.clientWidth || 800) / (svgEl.clientHeight || 600);
+  let w = Math.max(Math.max(...xs) - Math.min(...xs) + pad * 2, P * 16), h = Math.max(Math.max(...ys) - Math.min(...ys) + pad * 2, P * 12);
+  if (w / h > ratio) h = w / ratio; else w = h * ratio;
+  view = { x: cx - w / 2, y: cy - h / 2, w, h }; applyView();
+}
+
+// ---------- history: read-only snapshots saved by the server in history/ ----------
+function normalize(o) { o.parts ||= []; o.wires ||= []; o.log ||= []; o.inventory ||= []; o.rows ||= { top: 60, bottom: -2 }; return o; }
+async function loadHistory() {
+  try { snapshots = await (await fetch("api/history", { cache: "no-store" })).json(); } catch (e) { snapshots = []; }
+  renderHistory();
+}
+function renderHistory() {
+  const list = document.getElementById("histList");
+  list.innerHTML = snapshots.map(h => `<div class="snap${viewing && viewing.id === h.id ? " on" : ""}"><div class="row" style="justify-content:space-between;margin:0">
+      <b>${esc(h.name)}</b><button class="small" data-view="${esc(h.id)}">${viewing && viewing.id === h.id ? "Viewing" : "View"}</button></div>
+      <div class="muted">${esc(String(h.saved).replace("T", " "))} · by ${esc(h.by)} · ${h.parts} parts, ${h.wires} wires${h.planned ? `, ${h.planned} planned` : ""}</div>
+      ${h.note ? `<div>${esc(h.note)}</div>` : ""}</div>`).join("") || `<div class="muted">No snapshots yet.</div>`;
+  list.querySelectorAll("[data-view]").forEach(b => b.onclick = () => viewSnapshot(b.dataset.view));
+  document.getElementById("histDiff").innerHTML = viewing ? diffHtml(liveCopy, S) : "";
+}
+function diffHtml(live, snap) {
+  if (!live) return "";
+  const desc = {
+    part: p => `${p.label || p.id} at ${typeOf(p) === "esp32s3" ? p.at : partPins(p).map(x => x.hole).join(", ")}, ${p.status || "built"}`,
+    wire: w => `${w.label || w.id}: ${w.from} → ${w.to}, ${w.status || "built"}`,
+  };
+  const out = [];
+  for (const [k, key] of [["part", "parts"], ["wire", "wires"]]) {
+    const A = new Map(snap[key].map(x => [x.id, x])), B = new Map(live[key].map(x => [x.id, x]));
+    for (const [id, x] of B) if (!A.has(id)) out.push(`<li class="ok">added ${k} ${esc(desc[k](x))}</li>`);
+    for (const [id, x] of A) if (!B.has(id)) out.push(`<li class="err">removed ${k} ${esc(desc[k](x))}</li>`);
+    for (const [id, x] of A) if (B.has(id) && desc[k](x) !== desc[k](B.get(id)))
+      out.push(`<li class="warn">${k} ${esc(desc[k](x))} <b>→ now</b> ${esc(desc[k](B.get(id)).replace(/^[^:]*: /, ""))}</li>`);
+  }
+  return `<div style="margin-bottom:8px"><b>What changed since this snapshot</b> <span class="muted">(snapshot → live layout now)</span>` +
+    (out.length ? `<ul>${out.join("")}</ul>` : `<div class="muted">Same parts and wires as the live layout.</div>`) + `</div>`;
+}
+async function viewSnapshot(id) {
+  if (viewing && viewing.id === id) return;
+  if (!viewing && (dirty || saving)) return flash("Wait until your changes are saved, then try again.");
+  try {
+    const t = await (await fetch(`history/${encodeURIComponent(id)}.json`, { cache: "no-store" })).text();
+    const snap = normalize(JSON.parse(t));
+    if (!viewing) liveCopy = normalize(JSON.parse(lastText));
+    viewing = { id, text: t }; S = snap;
+  } catch (e) { return flash("Could not open that snapshot."); }
+  const m = S.snapshot || {};
+  document.getElementById("vbName").textContent = m.name || id;
+  document.getElementById("vbMeta").textContent = `${String(m.saved || "").replace("T", " ")}${m.by ? " · by " + m.by : ""}${m.note ? " · " + m.note : ""}`;
+  document.body.classList.add("viewing"); selected = null; netHi = null; focus = null;
+  setMode("select");
+}
+function backToLive() {
+  viewing = null; liveCopy = null; focus = null; selected = null; netHi = null;
+  document.body.classList.remove("viewing");
+  lastText = ""; load();
+}
+async function saveSnapshot() {
+  if (viewing) return;
+  if (dirty || saving) return flash("Wait until your changes are saved, then save the snapshot.");
+  const name = document.getElementById("snapName").value.trim();
+  if (!name) return flash("Give the snapshot a name first.");
+  try {
+    const res = await fetch("api/history", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, note: document.getElementById("snapNote").value.trim(), by: "you" }) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    document.getElementById("snapName").value = ""; document.getElementById("snapNote").value = "";
+    setStatus("snapshot saved " + new Date().toLocaleTimeString()); loadHistory();
+  } catch (e) { flash("Snapshot NOT saved: is the server running (restart it after updates)?"); }
+}
+
 // ---------- editing + saving ----------
 const today = () => new Date().toISOString().slice(0, 10);
-function change(desc) { (S.log ||= []).push({ by: "you", date: today(), text: desc }); render(); queueSave(); }
+function change(desc) {
+  if (viewing) {   // safety net: undo any edit made to a snapshot, it is read-only
+    S = normalize(JSON.parse(viewing.text)); render();
+    return flash("This is a read-only snapshot. Click “Back to live layout” to edit.");
+  }
+  (S.log ||= []).push({ by: "you", date: today(), text: desc }); render(); queueSave();
+}
 function queueSave() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); setStatus("saving…"); }
 async function save() {
   if (saving) { saveTimer = setTimeout(save, 500); return; }
@@ -519,6 +684,7 @@ function setStatus(s, bad) { const e = document.getElementById("status"); e.text
 function flash(s) { setStatus(s, true); setTimeout(() => { if (!dirty) setStatus(""); }, 3000); }
 function nextId(prefix, list) { let n = 1; const ids = new Set(list.map(x => x.id)); while (ids.has(prefix + n)) n++; return prefix + n; }
 function setMode(m, kind) {
+  if (viewing && m !== "select" && m !== "inspect") return flash("Read-only snapshot: go back to the live layout to edit.");
   mode = m; wireStart = null; hover = null;
   if (m === "place") { placeKind = kind; rot = 0; flipNow = false; }
   if (m !== "move") moveId = null;
@@ -545,7 +711,7 @@ function clickAt(target) {
     const pins = templatePins(kind, h, rot, flipNow);
     if (!pins) return flash("Doesn't fit there: a pin would land off the board. Try another hole or press R.");
     if (mode === "place") {
-      const t = TEMPLATES[kind], p = { id: nextId(kind + "_", S.parts), kind, at: h, rot, flip: flipNow, label: t.label, pins };
+      const t = TEMPLATES[kind], p = { id: nextId(kind + "_", S.parts), kind, at: h, rot, flip: flipNow, label: t.label, pins, status: document.getElementById("wStatus").value };
       S.parts.push(p); selected = { kind: "part", id: p.id }; mode = "select";
       return change(`placed ${t.label} (${p.id}) with ${t.pins[0][0]} at ${h}, rotated ${rot}°`);
     }
@@ -564,7 +730,8 @@ svgEl.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
   const p = toSvg(e), end = e.target.closest(".wend"), part = e.target.closest(".part");
   gesture = { x0: e.clientX, y0: e.clientY, moved: false, target: e.target, view0: Object.assign({}, view) };
-  if (mode === "select" && end) gesture.drag = { wireId: end.dataset.wire, end: end.dataset.end };
+  if (viewing) { /* read-only snapshot: dragging only pans */ }
+  else if (mode === "select" && end) gesture.drag = { wireId: end.dataset.wire, end: end.dataset.end };
   else if (mode === "select" && part && typeOf(S.parts.find(x => x.id === part.dataset.part)) !== "esp32s3") {   // the ESP32 is locked: too easy to drag by accident
     const pt = S.parts.find(x => x.id === part.dataset.part), [hx, hy] = xy(pin1(pt));
     gesture.drag = { partId: pt.id, ox: p.x - hx, oy: p.y - hy };
@@ -619,6 +786,7 @@ document.getElementById("mInspect").onclick = () => setMode(mode === "inspect" ?
 document.getElementById("mWire").onclick = () => setMode(mode === "wire" ? "select" : "wire");
 document.addEventListener("keydown", e => {
   if (e.target.matches("input, textarea, select")) return;
+  if (viewing && /^([rRfF]|Delete|Backspace)$/.test(e.key)) return flash("Read-only snapshot: go back to the live layout to edit.");
   if (e.key === "Escape") setMode("select");
   else if (e.key === "r" || e.key === "R") {
     if (mode === "place" || mode === "move") { rot = (rot + 90) % 360; render(); }
@@ -633,24 +801,25 @@ document.addEventListener("keydown", e => {
   else if (e.key === "-") document.getElementById("zOut").click();
   else if (e.key === "0") fitView();
 });
-document.getElementById("addNote").onclick = () => {
-  const t = document.getElementById("note").value.trim(); if (!t) return;
-  document.getElementById("note").value = ""; change(t);
-};
 
 // ---------- load + watch the file (it can also be edited by hand) ----------
 async function load(first) {
+  if (viewing) return;   // a snapshot is on screen; the live layout is picked up again on "Back to live layout"
   try {
     const t = await (await fetch("layout.json", { cache: "no-store" })).text();
-    if (t === lastText || saving || dirty || gesture) return;   // never overwrite unsaved edits
-    S = JSON.parse(t); S.parts ||= []; S.wires ||= []; S.log ||= []; S.inventory ||= []; S.rows ||= { top: 60, bottom: -2 };
+    if (viewing || t === lastText || saving || dirty || gesture) return;   // never overwrite unsaved edits
+    S = normalize(JSON.parse(t));
     const changed = !!lastText; lastText = t;
     render();
     setStatus(changed ? "updated from file " + new Date().toLocaleTimeString() : "loaded");
   } catch (e) { if (first) setStatus("Could not load layout.json: start tools/breadboard_server.py", true); }
 }
+document.getElementById("snapSave").onclick = saveSnapshot;
+document.getElementById("vbBack").onclick = backToLive;
 load(true);
+loadHistory();
 setInterval(load, 2000);
+setInterval(loadHistory, 5000);   // picks up snapshots saved from the command line
 </script>
 </body>
 </html>

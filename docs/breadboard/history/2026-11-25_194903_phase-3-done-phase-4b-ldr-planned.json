@@ -1,0 +1,50 @@
+{
+  "snapshot": {"name": "Phase 3 done, Phase 4b LDR planned", "note": "AHT10 + OLED + LED + button built; LDR divider on GPIO 4 planned", "saved": "2026-11-25T19:49:03"},
+  "title": "ESP32-S3 sensor node: breadboard",
+  "rows": {"top": 60, "bottom": -2},
+  "railGap": [30, 32],
+  "parts": [
+    {"id": "esp", "kind": "esp32s3", "at": "L:F42", "label": "ESP32-S3"},
+    {"id": "r1", "kind": "res220", "at": "L:I54", "rot": 0, "label": "220 Ω", "pins": {"1": "L:I54", "2": "L:I50"}},
+    {"id": "led1", "kind": "led_red", "at": "L:H50", "rot": 0, "label": "Red LED", "pins": {"A": "L:H50", "C": "L:H48"}},
+    {"id": "btn1", "kind": "button", "at": "L:F46", "rot": 0, "label": "Button", "pins": {"1a": "L:F46", "1b": "L:E46", "2a": "L:F44", "2b": "L:E44"}},
+    {"id": "oled", "kind": "oled", "at": "L:A58", "rot": 0, "label": "OLED SSD1306", "pins": {"SDA": "L:A58", "SCL": "L:A57", "GND": "L:A56", "VCC": "L:A55"}},
+    {"id": "aht10_1", "kind": "aht10", "at": "L:F12", "rot": 0, "flip": true, "label": "AHT10", "pins": {"VIN": "L:F12", "GND": "L:F13", "SCL": "L:F14", "SDA": "L:F15"}},
+    {"id": "ldr1", "kind": "ldr", "at": "L:G53", "rot": 0, "label": "LDR", "pins": {"1": "L:G53", "2": "L:G51"}, "status": "planned"},
+    {"id": "r2", "kind": "res10k", "at": "L:J51", "rot": 0, "label": "10 kΩ", "pins": {"1": "L:J51", "2": "L:-51"}, "status": "planned"}
+  ],
+  "inventory": [
+    {"kind": "esp32s3", "name": "ESP32-S3 N8R2 dev board", "owned": 1},
+    {"kind": "aht10", "name": "AHT10 temperature/humidity (I2C 0x38)", "owned": 2},
+    {"kind": "dht22", "name": "DHT22 temperature/humidity (4-pin)", "owned": 1},
+    {"kind": "oled", "name": "0.96\" SSD1306 OLED (I2C 0x3C)", "owned": 1},
+    {"kind": "led_red", "name": "5 mm LED, clear red", "owned": null},
+    {"kind": "led_green", "name": "5 mm LED, green", "owned": null},
+    {"kind": "led_yellow", "name": "5 mm LED, yellow", "owned": null},
+    {"kind": "res220", "name": "Resistor 220 Ω", "owned": null},
+    {"kind": "res10k", "name": "Resistor 10 kΩ", "owned": null},
+    {"kind": "button", "name": "6x6 push button", "owned": null},
+    {"kind": "ldr", "name": "LDR (light sensor)", "owned": null},
+    {"kind": "breadboard", "name": "830-point breadboard", "owned": 2},
+    {"kind": "jumpers", "name": "Jumper wires M-M and F-M", "owned": null},
+    {"kind": "multimeter", "name": "DT830D multimeter (needs 9 V battery)", "owned": 1}
+  ],
+  "wires": [
+    {"id": "w1", "from": "L:G42", "to": "L:+42", "color": "red", "label": "3V3 → + rail", "status": "built"},
+    {"id": "w2", "from": "L:G21", "to": "L:-34", "color": "gray", "label": "GND → − rail", "status": "built"},
+    {"id": "w3", "from": "L:E55", "to": "L:+55", "color": "red", "label": "OLED VCC → + rail", "status": "built"},
+    {"id": "w4", "from": "L:E56", "to": "L:-56", "color": "gray", "label": "OLED GND → − rail", "status": "built"},
+    {"id": "w5", "from": "L:H31", "to": "L:D58", "color": "green", "label": "SDA: GPIO 8 → OLED", "status": "built"},
+    {"id": "w6", "from": "L:H28", "to": "L:D57", "color": "pink", "label": "SCL: GPIO 9 → OLED", "status": "built"},
+    {"id": "w7", "from": "L:G38", "to": "L:J54", "color": "purple", "label": "GPIO 5 → resistor", "status": "built"},
+    {"id": "w8", "from": "L:J48", "to": "L:-48", "color": "gray", "label": "LED cathode → − rail", "status": "built"},
+    {"id": "w9", "from": "L:J46", "to": "L:-46", "color": "gray", "label": "Button → − rail", "status": "built"},
+    {"id": "w10", "from": "L:G36", "to": "L:C44", "color": "green", "label": "GPIO 7 → button", "status": "built"},
+    {"id": "w11", "from": "L:+33", "to": "L:G12", "color": "purple", "label": "AHT10 VIN", "status": "built"},
+    {"id": "w12", "from": "L:G13", "to": "L:-33", "color": "gray", "label": "AHT10 GND", "status": "built"},
+    {"id": "w13", "from": "L:I28", "to": "L:G14", "color": "green", "label": "AHT10 SCL", "status": "built"},
+    {"id": "w14", "from": "L:G15", "to": "L:I31", "color": "blue", "label": "AHT SDA", "status": "built"},
+    {"id": "w15", "from": "L:J53", "to": "L:+53", "color": "red", "label": "LDR → + rail (3V3)", "status": "planned"},
+    {"id": "w16", "from": "L:H39", "to": "L:H51", "color": "yellow", "label": "GPIO 4 (ADC) → LDR/10k junction", "status": "planned"}
+  ]
+}
