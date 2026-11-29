@@ -55,5 +55,5 @@ void loop() {
         Serial.printf(", %d bus error(s), last code %u", errors, lastError);
     }
     Serial.println("\n");
-    delay(2500);             // scan again every 5 s, so you can plug things in and watch
+    delay(2500);             // scan again every 2.5 s, so you can plug things in and watch
 }

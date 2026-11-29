@@ -8,7 +8,7 @@ They are never loaded back into layout.json; the page only shows them read-only.
 
 Run:  python tools/breadboard_server.py      then open http://localhost:4310
 Save a snapshot without the server:
-      python tools/breadboard_server.py snapshot "name" ["note"] [by]
+      python tools/breadboard_server.py snapshot "name" ["note"]
 (PlatformIO's bundled Python works: %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe)
 """
 import datetime
@@ -25,7 +25,7 @@ HISTORY = os.path.join(ROOT, "history")
 
 
 def format_layout(data):
-    """Pretty JSON with one part/wire/log entry per line, so git diffs stay readable."""
+    """Pretty JSON with one part/wire entry per line, so git diffs stay readable."""
     out = []
     for key, value in data.items():
         if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
@@ -43,7 +43,7 @@ def write_json(path, data):
     os.replace(tmp, path)
 
 
-def save_snapshot(name, note="", by="you"):
+def save_snapshot(name, note=""):
     """Copy the current layout.json into history/ with a 'snapshot' header. Returns the snapshot id."""
     with open(LAYOUT, encoding="utf-8") as f:
         layout = json.load(f)
@@ -54,7 +54,7 @@ def save_snapshot(name, note="", by="you"):
     sid = f"{now:%Y-%m-%d_%H%M%S}_{slug}"
     while os.path.exists(os.path.join(HISTORY, sid + ".json")):
         sid += "x"
-    snap = {"snapshot": {"name": name, "note": (note or "").strip(), "by": by, "saved": now.isoformat(timespec="seconds")}}
+    snap = {"snapshot": {"name": name, "note": (note or "").strip(), "saved": now.isoformat(timespec="seconds")}}
     snap.update({k: v for k, v in layout.items() if k != "snapshot"})
     write_json(os.path.join(HISTORY, sid + ".json"), snap)
     return sid
@@ -75,7 +75,7 @@ def list_snapshots():
         meta = data.get("snapshot") or {}
         items = data.get("parts", []) + data.get("wires", [])
         out.append({"id": fn[:-5], "name": meta.get("name", fn[:-5]), "note": meta.get("note", ""),
-                    "by": meta.get("by", ""), "saved": meta.get("saved", ""),
+                    "saved": meta.get("saved", ""),
                     "parts": len(data.get("parts", [])), "wires": len(data.get("wires", [])),
                     "planned": sum(1 for x in items if isinstance(x, dict) and x.get("status") == "planned")})
     return out
@@ -126,7 +126,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         data = self.read_json()
         if data is None:
             return
-        sid = save_snapshot(str(data.get("name", "")), str(data.get("note", "")), str(data.get("by", "you"))[:20])
+        sid = save_snapshot(str(data.get("name", "")), str(data.get("note", "")))
         self.send_json(201, {"id": sid})
 
     def do_PUT(self):
@@ -147,7 +147,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "snapshot":
-        print("saved history/" + save_snapshot(sys.argv[2], *(sys.argv[3:5])) + ".json")
+        print("saved history/" + save_snapshot(sys.argv[2], *(sys.argv[3:4])) + ".json")
         sys.exit(0)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 4310
     try:

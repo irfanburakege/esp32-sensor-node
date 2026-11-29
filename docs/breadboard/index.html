@@ -34,9 +34,6 @@
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
   .inv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
   .inv:last-child { border-bottom: 0; }
-  .msg { padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .msg:last-child { border-bottom: 0; }
-  .by { font-weight: 600; } .by.you { color: #6fc3ff; }
   .muted { color: var(--muted); font-size: 12px; }
   .warn { color: var(--warn); } .err { color: var(--err); } .ok { color: var(--ok); }
   #checks div { margin: 3px 0; }
@@ -588,7 +585,7 @@ function zoomTo(holes) {
 }
 
 // ---------- history: read-only snapshots saved by the server in history/ ----------
-function normalize(o) { o.parts ||= []; o.wires ||= []; o.log ||= []; o.inventory ||= []; o.rows ||= { top: 60, bottom: -2 }; return o; }
+function normalize(o) { o.parts ||= []; o.wires ||= []; o.inventory ||= []; o.rows ||= { top: 60, bottom: -2 }; return o; }
 async function loadHistory() {
   try { snapshots = await (await fetch("api/history", { cache: "no-store" })).json(); } catch (e) { snapshots = []; }
   renderHistory();
@@ -597,7 +594,7 @@ function renderHistory() {
   const list = document.getElementById("histList");
   list.innerHTML = snapshots.map(h => `<div class="snap${viewing && viewing.id === h.id ? " on" : ""}"><div class="row" style="justify-content:space-between;margin:0">
       <b>${esc(h.name)}</b><button class="small" data-view="${esc(h.id)}">${viewing && viewing.id === h.id ? "Viewing" : "View"}</button></div>
-      <div class="muted">${esc(String(h.saved).replace("T", " "))} · by ${esc(h.by)} · ${h.parts} parts, ${h.wires} wires${h.planned ? `, ${h.planned} planned` : ""}</div>
+      <div class="muted">${esc(String(h.saved).replace("T", " "))} · ${h.parts} parts, ${h.wires} wires${h.planned ? `, ${h.planned} planned` : ""}</div>
       ${h.note ? `<div>${esc(h.note)}</div>` : ""}</div>`).join("") || `<div class="muted">No snapshots yet.</div>`;
   list.querySelectorAll("[data-view]").forEach(b => b.onclick = () => viewSnapshot(b.dataset.view));
   document.getElementById("histDiff").innerHTML = viewing ? diffHtml(liveCopy, S) : "";
@@ -630,7 +627,7 @@ async function viewSnapshot(id) {
   } catch (e) { return flash("Could not open that snapshot."); }
   const m = S.snapshot || {};
   document.getElementById("vbName").textContent = m.name || id;
-  document.getElementById("vbMeta").textContent = `${String(m.saved || "").replace("T", " ")}${m.by ? " · by " + m.by : ""}${m.note ? " · " + m.note : ""}`;
+  document.getElementById("vbMeta").textContent = `${String(m.saved || "").replace("T", " ")}${m.note ? " · " + m.note : ""}`;
   document.body.classList.add("viewing"); selected = null; netHi = null; focus = null;
   setMode("select");
 }
@@ -646,7 +643,7 @@ async function saveSnapshot() {
   if (!name) return flash("Give the snapshot a name first.");
   try {
     const res = await fetch("api/history", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, note: document.getElementById("snapNote").value.trim(), by: "you" }) });
+      body: JSON.stringify({ name, note: document.getElementById("snapNote").value.trim() }) });
     if (!res.ok) throw new Error("HTTP " + res.status);
     document.getElementById("snapName").value = ""; document.getElementById("snapNote").value = "";
     setStatus("snapshot saved " + new Date().toLocaleTimeString()); loadHistory();
@@ -660,7 +657,7 @@ function change(desc) {
     S = normalize(JSON.parse(viewing.text)); render();
     return flash("This is a read-only snapshot. Click “Back to live layout” to edit.");
   }
-  (S.log ||= []).push({ by: "you", date: today(), text: desc }); render(); queueSave();
+  render(); queueSave();
 }
 function queueSave() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); setStatus("saving…"); }
 async function save() {
