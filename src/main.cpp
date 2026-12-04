@@ -7,7 +7,7 @@
 //   control  every 50 ms, highest priority: read LDR -> PI -> PWM, hand a sample to the log task
 //   log      prints each sample as a CSV line: time_ms,setpoint,measurement,output
 //   input    button (cycle setpoint 30/50/70 %) and serial commands
-//   sensor   AHT10 once per second
+//   sensor   AHT10 + DHT22 every 2 s (the DHT22 can't be read faster)
 //   display  OLED 5x per second
 //
 // Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI.
@@ -16,6 +16,7 @@
 #include <Adafruit_GFX.h>         // drawing: text, lines, shapes
 #include <Adafruit_SSD1306.h>    // talks to the SSD1306 display chip
 #include <Adafruit_AHTX0.h>     // talks to the AHT10 temperature/humidity sensor
+#include <DHT.h>                // talks to the DHT22 over its one-wire protocol
 
 const int I2C_SDA = 8;
 const int I2C_SCL = 9;
@@ -23,6 +24,8 @@ const uint8_t OLED_ADDRESS = 0x3C;
 const int BUTTON_PIN = 7;
 const int LED_PIN = 5;           // actuator: LED + 220 Ω, dimmed with PWM
 const int LDR_PIN = 4;           // sensor: LDR / 10 kΩ divider, ADC1 channel 3
+const int DHT_PIN = 6;           // DHT22 DATA, 10 kΩ pull-up to 3.3 V
+const uint32_t SENSOR_PERIOD_MS = 2000;   // the DHT22 needs >= 2 s between readings
 
 const uint32_t PWM_FREQ_HZ = 5000;   // far faster than the eye or the LDR can follow
 const uint8_t PWM_BITS = 10;         // duty 0..1023
@@ -43,6 +46,7 @@ const int SETPOINT_COUNT = sizeof(SETPOINTS) / sizeof(SETPOINTS[0]);
 // 128 x 64 pixels; -1 = the module has no reset pin.
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 Adafruit_AHTX0 aht;
+DHT dht(DHT_PIN, DHT22);
 
 // Everything the tasks share. Only touch it while holding stateMutex,
 // otherwise one task could read it halfway through another task's update.
@@ -51,8 +55,10 @@ struct SharedState {
     bool usePI = true;           // false = P only (Test 3)
     float measurement = NAN;     // light %, NAN = calibration failed
     float output = 0;            // LED %
-    float temperatureC = NAN;
+    float temperatureC = NAN;    // AHT10
     float humidityPct = NAN;
+    float dhtTemperatureC = NAN; // DHT22
+    float dhtHumidityPct = NAN;
 };
 SharedState state;
 SemaphoreHandle_t stateMutex;
@@ -264,13 +270,24 @@ void sensorTask(void *) {
         bool ok = aht.getEvent(&humidity, &temp);
         xSemaphoreGive(i2cMutex);
 
+        // The DHT22 has its own pin, so no i2cMutex. One read() = one 40-bit conversation
+        // (~5 ms); the two calls below share it. Both give NAN if the checksum was wrong.
+        float dhtT = dht.readTemperature();
+        float dhtH = dht.readHumidity();
+
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         state.temperatureC = ok ? temp.temperature : NAN;   // NAN shows "--", not a stale value
         state.humidityPct = ok ? humidity.relative_humidity : NAN;
+        state.dhtTemperatureC = dhtT;
+        state.dhtHumidityPct = dhtH;
         xSemaphoreGive(stateMutex);
         if (!ok) Serial.println("# AHT10 read failed");
+        if (isnan(dhtT) || isnan(dhtH)) Serial.println("# DHT22 read failed");
+        // '#' = comment line, so plot_log.py skips it. Lets us compare the two sensors.
+        Serial.printf("# env aht=%.1fC %.0f%% dht=%.1fC %.0f%%\n",
+                      ok ? temp.temperature : NAN, ok ? humidity.relative_humidity : NAN, dhtT, dhtH);
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(SENSOR_PERIOD_MS));
     }
 }
 
@@ -281,6 +298,14 @@ void printPctBig(const char *label, float pct) {
     display.setTextSize(2);                  // 12 x 16 pixels: 5 characters fit across
     if (isnan(pct)) display.println("--");
     else display.printf("%.0f%%\n", pct);
+}
+
+// Two lines per sensor, max 10 characters each:  "AHT 23.4C" / "    45%RH"
+void printEnv(const char *name, float tempC, float humPct) {
+    if (isnan(tempC)) display.printf("%s --C\n", name);
+    else display.printf("%s %.1fC\n", name, tempC);
+    if (isnan(humPct)) display.println("    --%RH");
+    else display.printf("    %.0f%%RH\n", humPct);
 }
 
 void displayTask(void *) {
@@ -297,10 +322,10 @@ void displayTask(void *) {
         printPctBig("LED", s.output);
         display.setTextSize(1);
         display.println(s.usePI ? "mode PI" : "mode P");
-        if (isnan(s.temperatureC)) display.println("--C");
-        else display.printf("%.1fC\n", s.temperatureC);
-        if (isnan(s.humidityPct)) display.println("--%");
-        else display.printf("%.0f%% RH\n", s.humidityPct);
+        // 7 lines used (y 0..79), 6 left: the two sensors stacked so they're easy to compare.
+        display.println();
+        printEnv("AHT", s.temperatureC, s.humidityPct);
+        printEnv("DHT", s.dhtTemperatureC, s.dhtHumidityPct);
 
         xSemaphoreTake(i2cMutex, portMAX_DELAY);
         display.display();                   // ~0.1 s over I2C
@@ -332,6 +357,7 @@ void setup() {
     if (!aht.begin(&Wire)) {
         Serial.println("# AHT10 not found at 0x38: check wiring");
     }
+    dht.begin();                  // just sets up the pin; the DHT22 has no "are you there?" check
 
     // The module sits sideways on the breadboard, so rotate the picture 90 degrees.
     display.setRotation(1);       // now 64 px wide, 128 px tall: 10 characters per line at size 1

@@ -10,7 +10,9 @@
     {"id": "oled", "kind": "oled", "at": "L:A58", "rot": 0, "label": "OLED SSD1306", "pins": {"SDA": "L:A58", "SCL": "L:A57", "GND": "L:A56", "VCC": "L:A55"}},
     {"id": "aht10_1", "kind": "aht10", "at": "L:F12", "rot": 0, "flip": true, "label": "AHT10", "pins": {"VIN": "L:F12", "GND": "L:F13", "SCL": "L:F14", "SDA": "L:F15"}},
     {"id": "ldr1", "kind": "ldr", "at": "L:G53", "rot": 0, "label": "LDR", "pins": {"1": "L:G53", "2": "L:G51"}, "status": "built", "built": "2026-11-25"},
-    {"id": "r2", "kind": "res10k", "at": "L:J51", "rot": 0, "label": "10 kΩ", "pins": {"1": "L:J51", "2": "L:-51"}, "status": "built", "built": "2026-11-25"}
+    {"id": "r2", "kind": "res10k", "at": "L:J51", "rot": 0, "label": "10 kΩ", "pins": {"1": "L:J51", "2": "L:-51"}, "status": "built", "built": "2026-11-25"},
+    {"id": "dht1", "kind": "dht22", "at": "L:A6", "rot": 0, "label": "DHT22", "pins": {"VCC": "L:A6", "DATA": "L:A5", "NC": "L:A4", "GND": "L:A3"}, "status": "built", "built": "2026-12-04"},
+    {"id": "r3", "kind": "res10k", "at": "L:D9", "rot": 0, "label": "10 kΩ pull-up", "pins": {"1": "L:D9", "2": "L:D5"}, "status": "built", "built": "2026-12-04"}
   ],
   "inventory": [
     {"kind": "esp32s3", "name": "ESP32-S3 N8R2 dev board", "owned": 1},
@@ -44,6 +46,12 @@
     {"id": "w13", "from": "L:I28", "to": "L:G14", "color": "green", "label": "AHT10 SCL", "status": "built"},
     {"id": "w14", "from": "L:G15", "to": "L:I31", "color": "blue", "label": "AHT SDA", "status": "built"},
     {"id": "w15", "from": "L:J53", "to": "L:+53", "color": "red", "label": "LDR → + rail (3V3)", "status": "built"},
-    {"id": "w16", "from": "L:H39", "to": "L:H51", "color": "yellow", "label": "GPIO 4 (ADC) → LDR/10k junction", "status": "built"}
+    {"id": "w16", "from": "L:H39", "to": "L:H51", "color": "yellow", "label": "GPIO 4 (ADC) → LDR/10k junction", "status": "built"},
+    {"id": "w17", "from": "L:+29", "to": "L:+34", "color": "red", "label": "Bridge + rail: bottom half gets 3V3", "status": "built", "built": "2026-12-04"},
+    {"id": "w18", "from": "L:-29", "to": "L:-35", "color": "gray", "label": "Bridge − rail: bottom half gets GND", "status": "built", "built": "2026-12-04"},
+    {"id": "w19", "from": "L:E6", "to": "L:+6", "color": "red", "label": "DHT22 VCC → + rail", "status": "built", "built": "2026-12-04"},
+    {"id": "w20", "from": "L:E3", "to": "L:-3", "color": "gray", "label": "DHT22 GND → − rail", "status": "built", "built": "2026-12-04"},
+    {"id": "w21", "from": "L:G37", "to": "L:E5", "color": "yellow", "label": "GPIO 6 → DHT22 DATA", "status": "built", "built": "2026-12-04"},
+    {"id": "w22", "from": "L:E9", "to": "L:+9", "color": "red", "label": "Pull-up top → + rail", "status": "built", "built": "2026-12-04"}
   ]
 }
