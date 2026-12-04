@@ -9,6 +9,7 @@
 //   input    button (cycle setpoint 30/50/70 %) and serial commands
 //   sensor   AHT10 + DHT22 every 2 s (the DHT22 can't be read faster)
 //   display  OLED 5x per second
+//   network  Wi-Fi: connect, report IP + signal strength, reconnect if lost
 //
 // Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI,
 // "fast" = CSV line every 50 ms (for step-response plots), "slow" = every 1 s (default).
@@ -18,6 +19,8 @@
 #include <Adafruit_SSD1306.h>    // talks to the SSD1306 display chip
 #include <Adafruit_AHTX0.h>     // talks to the AHT10 temperature/humidity sensor
 #include <DHT.h>                // talks to the DHT22 over its one-wire protocol
+#include <WiFi.h>
+#include "secrets.h"            // WIFI_SSID, WIFI_PASSWORD (this file is never committed)
 
 const int I2C_SDA = 8;
 const int I2C_SCL = 9;
@@ -60,6 +63,8 @@ struct SharedState {
     float humidityPct = NAN;
     float dhtTemperatureC = NAN; // DHT22
     float dhtHumidityPct = NAN;
+    bool wifiUp = false;
+    int wifiRssi = 0;            // signal strength in dBm: -30 great ... -90 barely
 };
 SharedState state;
 SemaphoreHandle_t stateMutex;
@@ -336,12 +341,52 @@ void displayTask(void *) {
         display.println();
         printEnv("AHT", s.temperatureC, s.humidityPct);
         printEnv("DHT", s.dhtTemperatureC, s.dhtHumidityPct);
+        if (s.wifiUp) display.printf("WiFi %ddB\n", s.wifiRssi);   // the last free line
+        else display.println("WiFi --");
 
         xSemaphoreTake(i2cMutex, portMAX_DELAY);
         display.display();                   // ~0.1 s over I2C
         xSemaphoreGive(i2cMutex);
 
         vTaskDelay(pdMS_TO_TICKS(200));
+    }
+}
+
+// ---------------------------------------------------------------- network task
+// Wi-Fi can take seconds to connect, so it gets its own low-priority task: the control loop
+// (core 1) never waits for the network.
+const uint32_t WIFI_CHECK_MS = 5000;
+const uint32_t WIFI_RETRY_MS = 15000;    // no connection after this long: start over
+
+void networkTask(void *) {
+    WiFi.mode(WIFI_STA);                  // "station": join a network, like a phone does
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    uint32_t lastAttempt = millis();
+    bool wasUp = false;
+
+    while (true) {
+        bool up = WiFi.status() == WL_CONNECTED;
+        if (up && !wasUp) {
+            Serial.printf("# wifi connected ip=%s\n", WiFi.localIP().toString().c_str());
+        } else if (!up && wasUp) {
+            Serial.println("# wifi lost");
+            lastAttempt = millis();
+        } else if (!up && millis() - lastAttempt > WIFI_RETRY_MS) {
+            Serial.println("# wifi retry");
+            WiFi.disconnect();
+            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+            lastAttempt = millis();
+        }
+        wasUp = up;
+
+        int rssi = up ? WiFi.RSSI() : 0;
+        if (up) Serial.printf("# wifi rssi=%d dBm\n", rssi);
+        xSemaphoreTake(stateMutex, portMAX_DELAY);
+        state.wifiUp = up;
+        state.wifiRssi = rssi;
+        xSemaphoreGive(stateMutex);
+
+        vTaskDelay(pdMS_TO_TICKS(WIFI_CHECK_MS));
     }
 }
 
@@ -401,6 +446,7 @@ void setup() {
     xTaskCreatePinnedToCore(inputTask, "input", 4096, nullptr, 2, nullptr, 0);
     xTaskCreatePinnedToCore(sensorTask, "sensor", 4096, nullptr, 1, nullptr, 0);
     xTaskCreatePinnedToCore(displayTask, "display", 4096, nullptr, 1, nullptr, 0);
+    xTaskCreatePinnedToCore(networkTask, "network", 6144, nullptr, 1, nullptr, 0);   // Wi-Fi needs a bigger stack
 }
 
 void loop() {
