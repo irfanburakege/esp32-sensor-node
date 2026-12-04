@@ -10,7 +10,8 @@
 //   sensor   AHT10 + DHT22 every 2 s (the DHT22 can't be read faster)
 //   display  OLED 5x per second
 //
-// Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI.
+// Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI,
+// "fast" = CSV line every 50 ms (for step-response plots), "slow" = every 1 s (default).
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>         // drawing: text, lines, shapes
@@ -199,11 +200,18 @@ void controlTask(void *) {
 }
 
 // ---------------------------------------------------------------- log task
+// The control loop always runs every 50 ms; this only decides how many samples get printed.
+// Normal: 1 line per second (every 20th sample). "fast" over serial: all of them, for step-response tests.
+const int SLOW_LOG_EVERY = 1000 / CONTROL_PERIOD_MS;
+volatile bool fastLog = false;   // volatile: written by the input task, read by the log task
+
 void logTask(void *) {
     LogSample s;
+    uint32_t count = 0;
     while (true) {
         // Sleeps until the control task puts something in the queue.
         if (xQueueReceive(logQueue, &s, portMAX_DELAY) == pdTRUE) {
+            if (!fastLog && count++ % SLOW_LOG_EVERY != 0) continue;   // skip this one
             Serial.printf("%lu,%.0f,%.1f,%.1f\n", (unsigned long)s.timeMs, s.setpoint,
                           isnan(s.measurement) ? -1.0f : s.measurement, s.output);
         }
@@ -231,8 +239,10 @@ void handleCommand(String cmd) {
     cmd.toLowerCase();
     if (cmd == "p") setMode(false);
     else if (cmd == "pi") setMode(true);
+    else if (cmd == "fast") { fastLog = true; Serial.println("# log every 50 ms"); }
+    else if (cmd == "slow") { fastLog = false; Serial.println("# log every 1 s"); }
     else if (cmd.length() > 0 && isDigit(cmd[0])) setSetpoint(cmd.toFloat());
-    else if (cmd.length() > 0) Serial.println("# commands: 0..100 = setpoint, p = P only, pi = PI");
+    else if (cmd.length() > 0) Serial.println("# commands: 0..100 = setpoint, p = P only, pi = PI, fast/slow = log rate");
 }
 
 void inputTask(void *) {
