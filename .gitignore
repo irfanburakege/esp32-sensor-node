@@ -15,5 +15,5 @@ Pictures/
 # Serial monitor logs (log2file filter)
 logs/
 
-# Local Claude Code settings (contain this PC's paths)
+# Local tool settings (contain this PC's paths)
 .claude/
