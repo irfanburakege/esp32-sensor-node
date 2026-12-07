@@ -9,7 +9,7 @@
 //   input    button (cycle setpoint 30/50/70 %) and serial commands
 //   sensor   AHT10 + DHT22 every 2 s (the DHT22 can't be read faster)
 //   display  OLED 5x per second
-//   network  Wi-Fi: connect, report IP + signal strength, reconnect if lost
+//   network  Wi-Fi + MQTT: connect, report IP/RSSI, publish readings every 5 s
 //
 // Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI,
 // "fast" = CSV line every 50 ms (for step-response plots), "slow" = every 1 s (default).
@@ -20,7 +20,8 @@
 #include <Adafruit_AHTX0.h>     // talks to the AHT10 temperature/humidity sensor
 #include <DHT.h>                // talks to the DHT22 over its one-wire protocol
 #include <WiFi.h>
-#include "secrets.h"            // WIFI_SSID, WIFI_PASSWORD (this file is never committed)
+#include <PubSubClient.h>       // MQTT client: publishes readings to the broker over TCP
+#include "secrets.h"            // WIFI_SSID, WIFI_PASSWORD, MQTT_HOST, MQTT_PORT (never committed)
 
 const int I2C_SDA = 8;
 const int I2C_SCL = 9;
@@ -353,40 +354,106 @@ void displayTask(void *) {
 }
 
 // ---------------------------------------------------------------- network task
-// Wi-Fi can take seconds to connect, so it gets its own low-priority task: the control loop
-// (core 1) never waits for the network.
+// Wi-Fi and MQTT can take seconds to connect, so they get their own low-priority task on core 0:
+// the control loop (core 1) never waits for the network.
 const uint32_t WIFI_CHECK_MS = 5000;
-const uint32_t WIFI_RETRY_MS = 15000;    // no connection after this long: start over
+const uint32_t WIFI_RETRY_MS = 15000;    // no Wi-Fi after this long: start over
+const uint32_t MQTT_RETRY_MS = 5000;     // wait this long between broker connect attempts
+const uint32_t MQTT_PUBLISH_MS = 5000;   // publish sensor readings every 5 s
+const uint32_t NET_TICK_MS = 100;        // short tick so mqtt.loop() stays responsive
+const char *MQTT_CLIENT_ID = "esp32-sensor-node";
+
+// Format a float into a short string and publish it; skip NAN so we never publish bad readings.
+bool publishFloat(PubSubClient &mqtt, const char *topic, float val, int decimals) {
+    if (isnan(val)) return true;
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.*f", decimals, val);
+    return mqtt.publish(topic, buf);
+}
 
 void networkTask(void *) {
     WiFi.mode(WIFI_STA);                  // "station": join a network, like a phone does
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    uint32_t lastAttempt = millis();
+
+    WiFiClient tcpClient;                 // the raw TCP pipe underneath MQTT
+    PubSubClient mqtt(tcpClient);         // speaks MQTT over that TCP pipe
+    mqtt.setServer(MQTT_HOST, MQTT_PORT);
+    mqtt.setSocketTimeout(2);             // fail fast (2 s) if broker is unreachable
+
+    uint32_t lastWifiAttempt = millis();
+    uint32_t lastWifiReport = 0;
+    uint32_t lastMqttAttempt = 0;
+    uint32_t lastPublish = 0;
     bool wasUp = false;
+    bool triedMqtt = false;
+    bool publishedOnce = false;
 
     while (true) {
+        uint32_t now = millis();
         bool up = WiFi.status() == WL_CONNECTED;
+
         if (up && !wasUp) {
             Serial.printf("# wifi connected ip=%s\n", WiFi.localIP().toString().c_str());
+            lastWifiReport = 0;           // report RSSI right away
         } else if (!up && wasUp) {
             Serial.println("# wifi lost");
-            lastAttempt = millis();
-        } else if (!up && millis() - lastAttempt > WIFI_RETRY_MS) {
+            lastWifiAttempt = now;
+        } else if (!up && now - lastWifiAttempt >= WIFI_RETRY_MS) {
             Serial.println("# wifi retry");
             WiFi.disconnect();
             WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-            lastAttempt = millis();
+            lastWifiAttempt = now;
         }
         wasUp = up;
 
-        int rssi = up ? WiFi.RSSI() : 0;
-        if (up) Serial.printf("# wifi rssi=%d dBm\n", rssi);
-        xSemaphoreTake(stateMutex, portMAX_DELAY);
-        state.wifiUp = up;
-        state.wifiRssi = rssi;
-        xSemaphoreGive(stateMutex);
+        if (lastWifiReport == 0 || now - lastWifiReport >= WIFI_CHECK_MS) {
+            int rssi = up ? WiFi.RSSI() : 0;
+            if (up) Serial.printf("# wifi rssi=%d dBm\n", rssi);
+            xSemaphoreTake(stateMutex, portMAX_DELAY);
+            state.wifiUp = up;
+            state.wifiRssi = rssi;
+            xSemaphoreGive(stateMutex);
+            lastWifiReport = now;
+        }
 
-        vTaskDelay(pdMS_TO_TICKS(WIFI_CHECK_MS));
+        if (up) {
+            if (!mqtt.connected()) {
+                if (!triedMqtt || now - lastMqttAttempt >= MQTT_RETRY_MS) {
+                    triedMqtt = true;
+                    lastMqttAttempt = now;
+                    if (mqtt.connect(MQTT_CLIENT_ID)) {
+                        Serial.printf("# mqtt connected broker=%s:%d\n", MQTT_HOST, MQTT_PORT);
+                        publishedOnce = false;     // publish right away on connect
+                    } else {
+                        Serial.printf("# mqtt connect failed rc=%d\n", mqtt.state());
+                    }
+                }
+            } else {
+                mqtt.loop();                       // keep-alive pings and incoming messages
+                if (!publishedOnce || now - lastPublish >= MQTT_PUBLISH_MS) {
+                    xSemaphoreTake(stateMutex, portMAX_DELAY);
+                    SharedState s = state;         // copy quickly, release the mutex
+                    xSemaphoreGive(stateMutex);
+
+                    bool ok = true;
+                    ok &= publishFloat(mqtt, "esp32/aht10/temperature_c", s.temperatureC, 1);
+                    ok &= publishFloat(mqtt, "esp32/aht10/humidity_pct", s.humidityPct, 1);
+                    ok &= publishFloat(mqtt, "esp32/dht22/temperature_c", s.dhtTemperatureC, 1);
+                    ok &= publishFloat(mqtt, "esp32/dht22/humidity_pct", s.dhtHumidityPct, 1);
+                    ok &= publishFloat(mqtt, "esp32/light/setpoint_pct", s.setpoint, 0);
+                    ok &= publishFloat(mqtt, "esp32/light/measurement_pct", s.measurement, 1);
+                    ok &= publishFloat(mqtt, "esp32/light/led_pct", s.output, 1);
+                    ok &= mqtt.publish("esp32/light/mode", s.usePI ? "PI" : "P");
+                    ok &= publishFloat(mqtt, "esp32/wifi/rssi_dbm", s.wifiRssi, 0);
+
+                    Serial.println(ok ? "# mqtt published" : "# mqtt publish failed");
+                    lastPublish = now;
+                    publishedOnce = true;
+                }
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(NET_TICK_MS));
     }
 }
 
@@ -446,7 +513,7 @@ void setup() {
     xTaskCreatePinnedToCore(inputTask, "input", 4096, nullptr, 2, nullptr, 0);
     xTaskCreatePinnedToCore(sensorTask, "sensor", 4096, nullptr, 1, nullptr, 0);
     xTaskCreatePinnedToCore(displayTask, "display", 4096, nullptr, 1, nullptr, 0);
-    xTaskCreatePinnedToCore(networkTask, "network", 6144, nullptr, 1, nullptr, 0);   // Wi-Fi needs a bigger stack
+    xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 0);   // Wi-Fi + MQTT need a bigger stack
 }
 
 void loop() {
