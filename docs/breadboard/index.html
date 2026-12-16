@@ -516,6 +516,12 @@ function deleteSelected() {
     S.parts = S.parts.filter(x => x !== p); selected = null; change(`removed ${p.label || p.id} from the board`);
   }
 }
+// Colour menus: every colour name is written in its own colour (black gets a light background so it stays readable).
+function tintColorSelect(sel) {
+  const paint = (e, name) => { e.style.color = COLORS[name] || ""; e.style.background = name === "black" ? "#d8d8d8" : "#2a2a2d"; e.style.fontWeight = "600"; };
+  for (const o of sel.options) paint(o, o.value);
+  paint(sel, sel.value);
+}
 function renderSel(nets) {
   const box = document.getElementById("sel");
   if (!selected) { box.innerHTML = `<span class="muted">Nothing selected. Click a wire or part, or use Inspect holes.</span>`; return; }
@@ -527,7 +533,7 @@ function renderSel(nets) {
       `<div>Wires on it:</div><ul>${wires.map(w => `<li>${esc(w.label || w.id)}</li>`).join("") || "<li class='muted'>none</li>"}</ul>`;
   } else if (selected.kind === "wire") {
     const w = S.wires.find(x => x.id === selected.id); if (!w) { selected = null; return renderSel(nets); }
-    if (COLORS[w.color]) document.getElementById("wColor").value = w.color;   // toolbar shows the picked wire's colour
+    if (COLORS[w.color]) { document.getElementById("wColor").value = w.color; tintColorSelect(document.getElementById("wColor")); }   // toolbar shows the picked wire's colour
     box.innerHTML = `<b>Wire ${esc(w.id)}</b><div>${esc(w.from)} → ${esc(w.to)}</div><div class="muted">Drag a white end to move it.</div>
       <div class="row edit"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
       <div class="row edit"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
@@ -539,6 +545,7 @@ function renderSel(nets) {
       change(`edited wire ${w.id} ${key}: ${before} → ${w[key]}`);
     };
     apply("label", "eLabel"); apply("color", "eColor"); apply("status", "eStatus");
+    tintColorSelect(document.getElementById("eColor"));
     document.getElementById("eDel").onclick = deleteSelected;
   } else if (selected.kind === "part") {
     const p = S.parts.find(x => x.id === selected.id); if (!p) { selected = null; return renderSel(nets); }
@@ -856,7 +863,9 @@ document.getElementById("snapSave").onclick = saveSnapshot;
 document.getElementById("vbBack").onclick = backToLive;
 load(true);
 loadHistory();
+tintColorSelect(document.getElementById("wColor"));
 document.getElementById("wColor").addEventListener("change", e => {   // toolbar colour also recolours the selected wire
+  tintColorSelect(e.target);
   const w = selected && selected.kind === "wire" && S.wires.find(x => x.id === selected.id);
   if (w && w.color !== e.target.value) { const before = w.color; w.color = e.target.value; change(`edited wire ${w.id} color: ${before} → ${w.color}`); }
 });
