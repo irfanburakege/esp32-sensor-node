@@ -12,13 +12,14 @@
 //   network  Wi-Fi + MQTT: connect, report IP/RSSI, publish readings every 5 s
 //
 // Serial commands (end with Enter): a number 0..100 = new setpoint, "p" = P only, "pi" = PI,
-// "fast" = CSV line every 50 ms (for step-response plots), "slow" = every 1 s (default).
+// "fast" = CSV line every 50 ms (for step-response plots), "slow" = every 1 s (default),
+// "dht" = print the next DHT22 frame pulse by pulse.
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>         // drawing: text, lines, shapes
 #include <Adafruit_SSD1306.h>    // talks to the SSD1306 display chip
 #include <Adafruit_AHTX0.h>     // talks to the AHT10 temperature/humidity sensor
-#include <DHT.h>                // talks to the DHT22 over its one-wire protocol
+#include "dht22_rmt.h"          // our own DHT22 driver: the RMT hardware times the pulses
 #include <WiFi.h>
 #include <PubSubClient.h>       // MQTT client: publishes readings to the broker over TCP
 #include "secrets.h"            // WIFI_SSID, WIFI_PASSWORD, MQTT_HOST, MQTT_PORT (never committed)
@@ -51,7 +52,6 @@ const int SETPOINT_COUNT = sizeof(SETPOINTS) / sizeof(SETPOINTS[0]);
 // 128 x 64 pixels; -1 = the module has no reset pin.
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 Adafruit_AHTX0 aht;
-DHT dht(DHT_PIN, DHT22);
 
 // Everything the tasks share. Only touch it while holding stateMutex,
 // otherwise one task could read it halfway through another task's update.
@@ -240,6 +240,8 @@ void setMode(bool usePI) {
     Serial.println(usePI ? "# mode PI" : "# mode P");
 }
 
+volatile bool dhtShowFrame = false;   // set by the "dht" command, cleared by the sensor task
+
 void handleCommand(String cmd) {
     cmd.trim();
     cmd.toLowerCase();
@@ -247,8 +249,9 @@ void handleCommand(String cmd) {
     else if (cmd == "pi") setMode(true);
     else if (cmd == "fast") { fastLog = true; Serial.println("# log every 50 ms"); }
     else if (cmd == "slow") { fastLog = false; Serial.println("# log every 1 s"); }
+    else if (cmd == "dht") { dhtShowFrame = true; Serial.println("# next DHT22 frame follows"); }
     else if (cmd.length() > 0 && isDigit(cmd[0])) setSetpoint(cmd.toFloat());
-    else if (cmd.length() > 0) Serial.println("# commands: 0..100 = setpoint, p = P only, pi = PI, fast/slow = log rate");
+    else if (cmd.length() > 0) Serial.println("# commands: 0..100 = setpoint, p = P only, pi = PI, fast/slow = log rate, dht = show a DHT22 frame");
 }
 
 void inputTask(void *) {
@@ -286,10 +289,23 @@ void sensorTask(void *) {
         bool ok = aht.getEvent(&humidity, &temp);
         xSemaphoreGive(i2cMutex);
 
-        // The DHT22 has its own pin, so no i2cMutex. One read() = one 40-bit conversation
-        // (~5 ms); the two calls below share it. Both give NAN if the checksum was wrong.
-        float dhtT = dht.readTemperature();
-        float dhtH = dht.readHumidity();
+        // The DHT22 has its own pin, so no i2cMutex. One read = one 40-bit conversation (~6 ms).
+        // The RMT times the pulses, so interrupts stay on: a bad frame gives NAN, never a crash.
+        Dht22Reading dhtReading = dht22Read();
+        bool retried = false;
+        if (dhtReading.status == Dht22Status::NoResponse) {
+            retried = true;
+            // About 1 read in 16 gets no answer from the sensor. Show why, then ask once more.
+            // Only for "no answer": after a broken message the sensor did measure, and it won't
+            // talk again for 2 s, so asking again 0.2 s later would just fail a second time.
+            Serial.printf("# DHT22 first try failed: %s, trying again\n", dht22StatusText(dhtReading.status));
+            dht22PrintFrame(dhtReading);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            dhtReading = dht22Read();
+            if (dhtReading.status == Dht22Status::Ok) Serial.println("# DHT22 second try ok");
+        }
+        float dhtT = dhtReading.temperatureC;
+        float dhtH = dhtReading.humidityPct;
 
         xSemaphoreTake(stateMutex, portMAX_DELAY);
         state.temperatureC = ok ? temp.temperature : NAN;   // NAN shows "--", not a stale value
@@ -298,7 +314,14 @@ void sensorTask(void *) {
         state.dhtHumidityPct = dhtH;
         xSemaphoreGive(stateMutex);
         if (!ok) Serial.println("# AHT10 read failed");
-        if (isnan(dhtT) || isnan(dhtH)) Serial.println("# DHT22 read failed");
+        if (dhtReading.status != Dht22Status::Ok)
+            Serial.printf("# DHT22 read failed: %s\n", dht22StatusText(dhtReading.status));
+        // Failures show their pulses (the black box), but only once: after a retry the first
+        // try's printout above already shows them.
+        if (dhtShowFrame || (dhtReading.status != Dht22Status::Ok && !retried)) {
+            dht22PrintFrame(dhtReading);
+            dhtShowFrame = false;
+        }
         // '#' = comment line, so plot_log.py skips it. Lets us compare the two sensors.
         Serial.printf("# env aht=%.1fC %.0f%% dht=%.1fC %.0f%%\n",
                       ok ? temp.temperature : NAN, ok ? humidity.relative_humidity : NAN, dhtT, dhtH);
@@ -479,7 +502,9 @@ void setup() {
     if (!aht.begin(&Wire)) {
         Serial.println("# AHT10 not found at 0x38: check wiring");
     }
-    dht.begin();                  // just sets up the pin; the DHT22 has no "are you there?" check
+    if (!dht22Begin(DHT_PIN)) {   // sets up the RMT channel; the DHT22 has no "are you there?" check
+        Serial.println("# DHT22: RMT channel setup failed");
+    }
 
     // The module sits sideways on the breadboard, so rotate the picture 90 degrees.
     display.setRotation(1);       // now 64 px wide, 128 px tall: 10 characters per line at size 1
