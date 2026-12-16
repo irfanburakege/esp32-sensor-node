@@ -82,7 +82,7 @@
 <main>
   <div id="boardWrap">
     <svg id="svg"></svg>
-    <div id="zoomBox"><button id="zOut" title="Zoom out">−</button><button id="zIn" title="Zoom in">+</button><button id="zFit" class="wide" title="Show the whole board">Fit</button></div>
+    <div id="zoomBox"><button id="zOut" title="Zoom out">−</button><button id="zIn" title="Zoom in">+</button><button id="zFit" class="wide" title="Show the whole board">Fit</button><button id="zJpg" class="wide" title="Download the whole board as a JPG picture">Save JPG</button></div>
   </div>
   <aside>
     <section><h2>Build steps</h2><div id="build"></div></section>
@@ -105,7 +105,7 @@
 <script>
 "use strict";
 // ---------- board geometry ----------
-const P = 20, TOP_PAD = 70, LEFT_PAD = 70;
+const P = 20, TOP_PAD = 110, LEFT_PAD = 70;   // TOP_PAD leaves room above row 1 for tall modules (OLED)
 // Two board styles. "classic" (default, used by old snapshots): two separate boards, letters J..A then A..J+rails, rows count up.
 // "joined" (layout.json "board": "joined"): one wide board, + − a–e f–j | a–e f–j + −, row 1 at the top, rows count down.
 const GEOMS = {
@@ -324,13 +324,13 @@ function render() {
   if (joined) {
     el("rect", { x: LEFT_PAD, y: TOP_PAD - P, width: (ROFF + BOARD_W) * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
     el("line", { x1: LEFT_PAD + (ROFF - 0.5) * P, y1: TOP_PAD - P, x2: LEFT_PAD + (ROFF - 0.5) * P, y2: TOP_PAD + rows * P, stroke: "#333", "stroke-width": 2 }, svgEl);
-    text(svgEl, LEFT_PAD + (ROFF + BOARD_W) * P / 2, TOP_PAD - 52, "Breadboard (two halves joined)", { "font-size": 15, "font-weight": 600, fill: "#eee" });
+    text(svgEl, LEFT_PAD + (ROFF + BOARD_W) * P / 2, 18, "Breadboard (two halves joined)", { "font-size": 15, "font-weight": 600, fill: "#eee" });
   }
   for (const [b, off, cols] of [["L", 0, LCOL], ["R", ROFF, RCOL]]) {
     const x0 = LEFT_PAD + off * P;
     if (!joined) {
       el("rect", { x: x0, y: TOP_PAD - P, width: BOARD_W * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
-      text(svgEl, x0 + BOARD_W * P / 2, TOP_PAD - 52, b === "L" ? "Left breadboard" : "Right breadboard", { "font-size": 15, "font-weight": 600, fill: "#eee" });
+      text(svgEl, x0 + BOARD_W * P / 2, 18, b === "L" ? "Left breadboard" : "Right breadboard", { "font-size": 15, "font-weight": 600, fill: "#eee" });
     }
     for (const [c, u] of Object.entries(cols)) text(svgEl, x0 + u * P, TOP_PAD - 30, c === "-" ? "−" : colName(c), { fill: isRail(c) ? (c === "+" ? "#e5484d" : "#3e8ef7") : "#bbb", "font-weight": 600 });
   }
@@ -859,6 +859,39 @@ async function load(first) {
     setStatus(changed ? "updated from file " + new Date().toLocaleTimeString() : "loaded");
   } catch (e) { if (first) setStatus("Could not load layout.json: start tools/breadboard_server.py", true); }
 }
+// ---------- Save JPG: the whole board as a picture (no selection, hover or build-step rings) ----------
+async function saveJpg() {
+  const keep = { selected, focus, netHi, wireStart, hover, mode };
+  selected = focus = netHi = wireStart = hover = null; mode = "select"; render();   // clean drawing
+  const clone = svgEl.cloneNode(true);
+  ({ selected, focus, netHi, wireStart, hover, mode } = keep); render();            // back as it was
+  const scale = 2;                                                                 // sharper picture
+  clone.removeAttribute("id"); clone.removeAttribute("class");
+  clone.setAttribute("xmlns", NS); clone.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  clone.setAttribute("width", W * scale); clone.setAttribute("height", H * scale);
+  clone.setAttribute("style", `font-family: system-ui, "Segoe UI", sans-serif; background: #101010`);
+  const bg = document.createElementNS(NS, "rect");
+  for (const [k, v] of Object.entries({ x: 0, y: 0, width: W, height: H, fill: "#101010" })) bg.setAttribute(k, v);
+  clone.insertBefore(bg, clone.firstChild);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
+    const canvas = document.createElement("canvas"); canvas.width = W * scale; canvas.height = H * scale;
+    const ctx = canvas.getContext("2d"); ctx.fillStyle = "#101010"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(ok => canvas.toBlob(ok, "image/jpeg", 0.92));
+    const d = new Date(), pad = n => String(n).padStart(2, "0");
+    const what = viewing ? "snapshot-" + String((S.snapshot || {}).name || viewing.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "live";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `breadboard-${what}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus("saved " + a.download);
+  } catch (e) { flash("Could not make the JPG: " + e.message); }
+  finally { URL.revokeObjectURL(url); }
+}
+document.getElementById("zJpg").onclick = saveJpg;
 document.getElementById("snapSave").onclick = saveSnapshot;
 document.getElementById("vbBack").onclick = backToLive;
 load(true);
