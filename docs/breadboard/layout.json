@@ -1,426 +1,61 @@
 {
   "title": "ESP32-S3 sensor node: optimized flat-jumper layout (140-pc kit)",
   "board": "joined",
-  "rows": {
-    "top": 1,
-    "bottom": 63
-  },
-  "railRows": {
-    "from": 3,
-    "to": 61,
-    "group": 5,
-    "gap": 1
-  },
+  "rows": {"top": 1, "bottom": 63},
+  "railRows": {"from": 3, "to": 61, "group": 5, "gap": 1},
   "parts": [
-    {
-      "id": "esp",
-      "kind": "esp32s3",
-      "at": "L:E35",
-      "label": "ESP32-S3"
-    },
-    {
-      "id": "r1",
-      "kind": "res220",
-      "at": "L:G25",
-      "rot": 0,
-      "label": "220 Ω",
-      "pins": {
-        "1": "L:G25",
-        "2": "L:G29"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "led1",
-      "kind": "led_red",
-      "at": "L:F25",
-      "rot": 0,
-      "flip": true,
-      "label": "Red LED",
-      "pins": {
-        "A": "L:F25",
-        "C": "L:F24"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "ldr1",
-      "kind": "ldr",
-      "at": "L:E26",
-      "rot": 0,
-      "label": "LDR",
-      "pins": {
-        "1": "L:E26",
-        "2": "L:E28"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "r2",
-      "kind": "res10k",
-      "at": "L:A28",
-      "rot": 0,
-      "label": "10 kΩ",
-      "pins": {
-        "1": "L:A28",
-        "2": "L:-28"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "btn1",
-      "kind": "button",
-      "at": "L:E21",
-      "rot": 0,
-      "label": "Button",
-      "pins": {
-        "1a": "L:E21",
-        "1b": "L:F21",
-        "2a": "L:E23",
-        "2b": "L:F23"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "dht1",
-      "kind": "dht22",
-      "at": "L:J15",
-      "rot": 0,
-      "label": "DHT22",
-      "pins": {
-        "VCC": "L:J15",
-        "DATA": "L:J16",
-        "NC": "L:J17",
-        "GND": "L:J18"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "r3",
-      "kind": "res10k",
-      "at": "L:G16",
-      "rot": 0,
-      "label": "10 kΩ pull-up",
-      "pins": {
-        "1": "L:G16",
-        "2": "L:G20"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "aht10_1",
-      "kind": "aht10",
-      "at": "L:E12",
-      "rot": 0,
-      "flip": true,
-      "label": "AHT10",
-      "pins": {
-        "VIN": "L:E12",
-        "GND": "L:E11",
-        "SCL": "L:E10",
-        "SDA": "L:E9"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "oled",
-      "kind": "oled",
-      "at": "L:J2",
-      "rot": 0,
-      "label": "OLED SSD1306",
-      "pins": {
-        "SDA": "L:J2",
-        "SCL": "L:J3",
-        "GND": "L:J4",
-        "VCC": "L:J5"
-      },
-      "status": "built",
-      "built": "2026-12-16"
-    }
+    {"id": "esp", "kind": "esp32s3", "at": "L:E35", "label": "ESP32-S3"},
+    {"id": "r1", "kind": "res220", "at": "L:G25", "rot": 0, "label": "220 Ω", "pins": {"1": "L:G25", "2": "L:G29"}, "status": "built", "built": "2026-12-16"},
+    {"id": "led1", "kind": "led_red", "at": "L:F25", "rot": 0, "flip": true, "label": "Red LED", "pins": {"A": "L:F25", "C": "L:F24"}, "status": "built", "built": "2026-12-16"},
+    {"id": "ldr1", "kind": "ldr", "at": "L:E26", "rot": 0, "label": "LDR", "pins": {"1": "L:E26", "2": "L:E28"}, "status": "built", "built": "2026-12-16"},
+    {"id": "r2", "kind": "res10k", "at": "L:A28", "rot": 0, "label": "10 kΩ", "pins": {"1": "L:A28", "2": "L:-28"}, "status": "built", "built": "2026-12-16"},
+    {"id": "btn1", "kind": "button", "at": "L:E21", "rot": 0, "label": "Button", "pins": {"1a": "L:E21", "1b": "L:F21", "2a": "L:E23", "2b": "L:F23"}, "status": "built", "built": "2026-12-16"},
+    {"id": "dht1", "kind": "dht22", "at": "L:J15", "rot": 0, "label": "DHT22", "pins": {"VCC": "L:J15", "DATA": "L:J16", "NC": "L:J17", "GND": "L:J18"}, "status": "built", "built": "2026-12-16"},
+    {"id": "r3", "kind": "res10k", "at": "L:G16", "rot": 0, "label": "10 kΩ pull-up", "pins": {"1": "L:G16", "2": "L:G20"}, "status": "built", "built": "2026-12-16"},
+    {"id": "aht10_1", "kind": "aht10", "at": "L:E12", "rot": 0, "flip": true, "label": "AHT10", "pins": {"VIN": "L:E12", "GND": "L:E11", "SCL": "L:E10", "SDA": "L:E9"}, "status": "built", "built": "2026-12-16"},
+    {"id": "oled", "kind": "oled", "at": "L:J2", "rot": 0, "label": "OLED SSD1306", "pins": {"SDA": "L:J2", "SCL": "L:J3", "GND": "L:J4", "VCC": "L:J5"}, "status": "built", "built": "2026-12-16"}
   ],
   "inventory": [
-    {
-      "kind": "esp32s3",
-      "name": "ESP32-S3 N8R2 dev board",
-      "owned": 1
-    },
-    {
-      "kind": "aht10",
-      "name": "AHT10 temperature/humidity (I2C 0x38)",
-      "owned": 2
-    },
-    {
-      "kind": "dht22",
-      "name": "DHT22 temperature/humidity (4-pin)",
-      "owned": 1
-    },
-    {
-      "kind": "oled",
-      "name": "0.96\" SSD1306 OLED (I2C 0x3C)",
-      "owned": 1
-    },
-    {
-      "kind": "led_red",
-      "name": "5 mm LED, clear red",
-      "owned": null
-    },
-    {
-      "kind": "led_green",
-      "name": "5 mm LED, green",
-      "owned": null
-    },
-    {
-      "kind": "led_yellow",
-      "name": "5 mm LED, yellow",
-      "owned": null
-    },
-    {
-      "kind": "res220",
-      "name": "Resistor 220 Ω",
-      "owned": null
-    },
-    {
-      "kind": "res10k",
-      "name": "Resistor 10 kΩ",
-      "owned": null
-    },
-    {
-      "kind": "button",
-      "name": "6x6 push button",
-      "owned": null
-    },
-    {
-      "kind": "ldr",
-      "name": "LDR (light sensor)",
-      "owned": null
-    },
-    {
-      "kind": "breadboard",
-      "name": "830-point breadboard",
-      "owned": 2
-    },
-    {
-      "kind": "jumpers",
-      "name": "140-pc pre-cut flat jumper kit + M-M/F-M",
-      "owned": null
-    },
-    {
-      "kind": "multimeter",
-      "name": "DT830D multimeter (needs 9 V battery)",
-      "owned": 1
-    }
+    {"kind": "esp32s3", "name": "ESP32-S3 N8R2 dev board", "owned": 1},
+    {"kind": "aht10", "name": "AHT10 temperature/humidity (I2C 0x38)", "owned": 2},
+    {"kind": "dht22", "name": "DHT22 temperature/humidity (4-pin)", "owned": 1},
+    {"kind": "oled", "name": "0.96\" SSD1306 OLED (I2C 0x3C)", "owned": 1},
+    {"kind": "led_red", "name": "5 mm LED, clear red", "owned": null},
+    {"kind": "led_green", "name": "5 mm LED, green", "owned": null},
+    {"kind": "led_yellow", "name": "5 mm LED, yellow", "owned": null},
+    {"kind": "res220", "name": "Resistor 220 Ω", "owned": null},
+    {"kind": "res10k", "name": "Resistor 10 kΩ", "owned": null},
+    {"kind": "button", "name": "6x6 push button", "owned": null},
+    {"kind": "ldr", "name": "LDR (light sensor)", "owned": null},
+    {"kind": "breadboard", "name": "830-point breadboard", "owned": 2},
+    {"kind": "jumpers", "name": "140-pc pre-cut flat jumper kit + M-M/F-M", "owned": null},
+    {"kind": "multimeter", "name": "DT830D multimeter (needs 9 V battery)", "owned": 1}
   ],
   "wires": [
-    {
-      "id": "w1",
-      "from": "L:A35",
-      "to": "L:+35",
-      "color": "green",
-      "label": "3V3 → + rail [7 mm]",
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "w2",
-      "from": "L:A56",
-      "to": "L:-57",
-      "color": "gray",
-      "label": "GND → − rail [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w5",
-      "from": "L:B38",
-      "to": "L:B28",
-      "color": "yellow",
-      "label": "GPIO 4 → LDR/10k [25 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w6",
-      "from": "L:A26",
-      "to": "L:+25",
-      "color": "red",
-      "label": "LDR → + rail [7 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w7",
-      "from": "L:A39",
-      "to": "L:A29",
-      "color": "purple",
-      "label": "GPIO 5 → row 29 [25 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w8",
-      "from": "L:E29",
-      "to": "L:F29",
-      "color": "purple",
-      "label": "row 29 → 220 Ω [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w9",
-      "from": "L:G24",
-      "to": "L:-24",
-      "color": "gray",
-      "label": "LED cathode → − rail [22 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w10",
-      "from": "L:A41",
-      "to": "L:A21",
-      "color": "green",
-      "label": "GPIO 7 → Button [50 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w11",
-      "from": "L:A23",
-      "to": "L:-23",
-      "color": "gray",
-      "label": "Button → − rail [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w12",
-      "from": "L:B40",
-      "to": "L:B20",
-      "color": "orange",
-      "label": "GPIO 6 → row 20 [50 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w13",
-      "from": "L:A20",
-      "to": "L:A16",
-      "color": "orange",
-      "label": "row 20 → row 16 [10 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w14",
-      "from": "L:E16",
-      "to": "L:F16",
-      "color": "orange",
-      "label": "row 16 → DHT22 DATA [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w15",
-      "from": "L:F15",
-      "to": "L:+15",
-      "color": "red",
-      "label": "DHT22 VCC → + rail [22 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w16",
-      "from": "L:F18",
-      "to": "L:-18",
-      "color": "gray",
-      "label": "DHT22 GND → − rail [20 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w17",
-      "from": "L:F20",
-      "to": "L:+19",
-      "color": "red",
-      "label": "DHT22 pull-up → + rail [22 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w18",
-      "from": "L:D46",
-      "to": "L:D9",
-      "color": "blue",
-      "label": "SDA: GPIO 8 → AHT10 [100 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w19",
-      "from": "L:C49",
-      "to": "L:C10",
-      "color": "pink",
-      "label": "SCL: GPIO 9 → AHT10 [100 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w20",
-      "from": "L:A12",
-      "to": "L:+12",
-      "color": "red",
-      "label": "AHT10 VIN → + rail [7 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w21",
-      "from": "L:A11",
-      "to": "L:-11",
-      "color": "gray",
-      "label": "AHT10 GND → − rail [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w22",
-      "from": "L:C9",
-      "to": "L:C2",
-      "color": "black",
-      "label": "SDA: AHT10 → row 2 [17 mm]",
-      "status": "built",
-      "built": "2026-12-16"
-    },
-    {
-      "id": "w24",
-      "from": "L:B10",
-      "to": "L:B3",
-      "color": "pink",
-      "label": "SCL: AHT10 → row 3 [17 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w25",
-      "from": "L:E3",
-      "to": "L:F3",
-      "color": "green",
-      "label": "SCL: row 3 → OLED [5 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w26",
-      "from": "L:F5",
-      "to": "L:+5",
-      "color": "red",
-      "label": "OLED VCC → + rail [22 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w27",
-      "from": "L:F4",
-      "to": "L:-4",
-      "color": "gray",
-      "label": "OLED GND → − rail [20 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w3",
-      "from": "L:F2",
-      "to": "L:E2",
-      "color": "yellow",
-      "label": "e2 f2",
-      "status": "built",
-      "built": "2026-12-16"
-    }
+    {"id": "w1", "from": "L:A35", "to": "L:+35", "color": "green", "label": "3V3 → + rail [7 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w2", "from": "L:A56", "to": "L:-57", "color": "yellow", "label": "GND → − rail [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w5", "from": "L:B38", "to": "L:B28", "color": "yellow", "label": "GPIO 4 → LDR/10k [25 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w6", "from": "L:A26", "to": "L:+25", "color": "green", "label": "LDR → + rail [7 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w7", "from": "L:A39", "to": "L:A29", "color": "red", "label": "GPIO 5 → row 29 [25 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w8", "from": "L:E29", "to": "L:F29", "color": "yellow", "label": "row 29 → 220 Ω [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w9", "from": "L:G24", "to": "L:-24", "color": "red", "label": "LED cathode → − rail [22 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w10", "from": "L:A41", "to": "L:A21", "color": "white", "label": "GPIO 7 → Button [50 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w11", "from": "L:A23", "to": "L:-23", "color": "yellow", "label": "Button → − rail [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w12", "from": "L:B40", "to": "L:B20", "color": "white", "label": "GPIO 6 → row 20 [50 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w13", "from": "L:A20", "to": "L:A16", "color": "green", "label": "row 20 → row 16 [10 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w14", "from": "L:E16", "to": "L:F16", "color": "yellow", "label": "row 16 → DHT22 DATA [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w15", "from": "L:F15", "to": "L:+15", "color": "red", "label": "DHT22 VCC → + rail [22 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w16", "from": "L:F18", "to": "L:-18", "color": "red", "label": "DHT22 GND → − rail [20 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w17", "from": "L:F20", "to": "L:+19", "color": "red", "label": "DHT22 pull-up → + rail [22 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w18", "from": "L:D46", "to": "L:D9", "color": "blue", "label": "SDA: GPIO 8 → AHT10 [100 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w19", "from": "L:C49", "to": "L:C10", "color": "blue", "label": "SCL: GPIO 9 → AHT10 [100 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w20", "from": "L:A12", "to": "L:+12", "color": "green", "label": "AHT10 VIN → + rail [7 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w21", "from": "L:A11", "to": "L:-11", "color": "yellow", "label": "AHT10 GND → − rail [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w22", "from": "L:C9", "to": "L:C2", "color": "black", "label": "SDA: AHT10 → row 2 [17 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w24", "from": "L:B10", "to": "L:B3", "color": "white", "label": "SCL: AHT10 → row 3 [17 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w25", "from": "L:E3", "to": "L:F3", "color": "black", "label": "SCL: row 3 → OLED [5 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w26", "from": "L:F5", "to": "L:+5", "color": "red", "label": "OLED VCC → + rail [22 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w27", "from": "L:F4", "to": "L:-4", "color": "red", "label": "OLED GND → − rail [20 mm]", "status": "built", "built": "2026-12-16"},
+    {"id": "w3", "from": "L:F2", "to": "L:E2", "color": "yellow", "label": "e2 f2", "status": "built", "built": "2026-12-16"}
   ]
 }
