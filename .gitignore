@@ -17,3 +17,6 @@ logs/
 
 # Local tool settings (contain this PC's paths)
 .claude/
+
+# Python bytecode cache (tools/*.py)
+__pycache__/
