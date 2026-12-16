@@ -1,5 +1,5 @@
 {
-  "snapshot": {"name": "jumper set version", "note": "(not testes yet)", "saved": "2026-12-07T12:22:42"},
+  "snapshot": {"name": "jumper set version", "note": "not tested yet", "saved": "2026-12-07T12:22:42"},
   "title": "ESP32-S3 sensor node: optimized flat-jumper layout (140-pc kit)",
   "rows": {"top": 60, "bottom": -2},
   "railGap": [30, 32],
