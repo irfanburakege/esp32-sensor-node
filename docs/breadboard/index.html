@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Breadboard Layout</title>
@@ -153,7 +154,7 @@ const typeOf = part => tplOf(part).type;
 let S = null, lastText = "", W = 800, H = 800, view = null, allHoles = [];
 let mode = "select", wireStart = null, placeKind = null, moveId = null, rot = 0, flipNow = false, hover = null;
 let selected = null, netHi = null, saveTimer = null, saving = false, dirty = false;
-let gesture = null, preview = null, rafPending = false;
+let gesture = null, preview = null, rafPending = false, lastSelKey = "";
 let viewing = null, liveCopy = null, snapshots = [], focus = null;   // viewing = read-only snapshot shown instead of the live layout
 const isPlanned = x => x.status === "planned";   // parts without a status are built
 const onSteps = x => isPlanned(x) || !!x.built;   // still to build, or built through Build steps (x.built = date)
@@ -392,8 +393,10 @@ function drawWire(svg, w, dragging) {
   const sel = dragging || (selected && selected.kind === "wire" && selected.id === w.id);
   const g = el("g", { class: "wire" }, svg); g.dataset.wire = w.id;
   el("path", { d, fill: "none", stroke: "transparent", "stroke-width": 12 }, g);
-  if (sel) el("path", { d, fill: "none", stroke: "#ffd166", "stroke-width": 8, "stroke-linecap": "round", opacity: 0.5 }, g);
-  el("path", { d, fill: "none", stroke: COLORS[w.color] || w.color || "#ccc", "stroke-width": 3.2, "stroke-linecap": "round", "stroke-dasharray": w.status === "planned" ? "7 5" : "none" }, g);
+  // selected: a thin white outline around a thicker wire, so the wire's own colour stays easy to see
+  if (sel) el("path", { d, fill: "none", stroke: "#fff", "stroke-width": 8, "stroke-linecap": "round", opacity: 0.9 }, g);
+  if (sel) el("path", { d, fill: "none", stroke: "#111", "stroke-width": 6, "stroke-linecap": "round" }, g);
+  el("path", { d, fill: "none", stroke: COLORS[w.color] || w.color || "#ccc", "stroke-width": sel ? 4.5 : 3.2, "stroke-linecap": "round", "stroke-dasharray": w.status === "planned" ? "7 5" : "none" }, g);
   for (const [end, x, y] of [["from", x1, y1], ["to", x2, y2]]) {
     el("circle", { cx: x, cy: y, r: sel ? 5.5 : 4, fill: "#fff", stroke: sel ? "#ffd166" : "none", "stroke-width": 2, "pointer-events": "none" }, g);
     const c = el("circle", { cx: x, cy: y, r: 11, fill: "transparent", class: "wend" }, g);   // big grab area
@@ -524,6 +527,7 @@ function renderSel(nets) {
       `<div>Wires on it:</div><ul>${wires.map(w => `<li>${esc(w.label || w.id)}</li>`).join("") || "<li class='muted'>none</li>"}</ul>`;
   } else if (selected.kind === "wire") {
     const w = S.wires.find(x => x.id === selected.id); if (!w) { selected = null; return renderSel(nets); }
+    if (COLORS[w.color]) document.getElementById("wColor").value = w.color;   // toolbar shows the picked wire's colour
     box.innerHTML = `<b>Wire ${esc(w.id)}</b><div>${esc(w.from)} → ${esc(w.to)}</div><div class="muted">Drag a white end to move it.</div>
       <div class="row edit"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
       <div class="row edit"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
@@ -531,6 +535,7 @@ function renderSel(nets) {
       <button id="eDel">Delete</button></div><div class="muted edit">Colour and status change right away; the label saves when you press Enter or click away.</div>`;
     const apply = (key, id) => document.getElementById(id).onchange = e => {   // edits apply immediately, no Save button
       const before = w[key]; w[key] = e.target.value;
+      if (key === "status") setBuilt(w);
       change(`edited wire ${w.id} ${key}: ${before} → ${w[key]}`);
     };
     apply("label", "eLabel"); apply("color", "eColor"); apply("status", "eStatus");
@@ -544,7 +549,7 @@ function renderSel(nets) {
       <div class="muted edit">Drag it to move it.</div>
       <div class="row edit"><input id="pLabel" value="${esc(p.label || "")}" size="18"><button id="pSave">Rename</button>${isEsp ? "" : `<button id="pStat">Mark ${isPlanned(p) ? "built" : "planned"}</button>`}</div>
       <div class="row edit">${rotatable ? `<button id="pRot">Rotate (R)</button><button id="pFlip">Flip (F)</button>` : ""}<button id="pDel">Remove from board</button></div>`;
-    if (!isEsp) document.getElementById("pStat").onclick = () => { p.status = isPlanned(p) ? "built" : "planned"; change(`marked ${p.label || p.id} ${p.status}`); };
+    if (!isEsp) document.getElementById("pStat").onclick = () => { p.status = isPlanned(p) ? "built" : "planned"; setBuilt(p); change(`marked ${p.label || p.id} ${p.status}`); };
     document.getElementById("pSave").onclick = () => { const old = p.label; p.label = document.getElementById("pLabel").value; change(`renamed ${p.id}: ${old} → ${p.label}`); };
     if (rotatable) { document.getElementById("pRot").onclick = () => rotatePart(p); document.getElementById("pFlip").onclick = () => flipPart(p); }
     document.getElementById("pDel").onclick = deleteSelected;
@@ -586,16 +591,24 @@ function renderBuild() {
   if (!steps.length) { box.innerHTML = `<span class="muted">Nothing to build. Parts and wires added as “planned” show up here.</span>`; return; }
   const left = steps.filter(s => !s.done).length;
   box.innerHTML = `<div class="muted">${left ? `${left} of ${steps.length} left. ` : "All steps done. "}Build in this order. Click a step to zoom to it and ring its holes on the board.${viewing ? "" : " Press “Done” once it's really on your board (press again to undo)."}</div>` +
-    steps.map((s, i) => `<div class="step${s.done ? " done" : ""}${focus && focus.id === s.id ? " on" : ""}" data-step="${i}"><span class="n">${i + 1}</span>
+    steps.map((s, i) => `<div class="step${s.done ? " done" : ""}${(focus && focus.id === s.id) || (selected && selected.kind === s.kind && selected.id === s.id) ? " on" : ""}" data-step="${i}"><span class="n">${i + 1}</span>
       <div><b>${esc(s.title)}</b>${s.lines.map(l => `<div>${l}</div>`).join("")}${s.hint ? `<div class="muted">${esc(s.hint)}</div>` : ""}</div>
       <div>${viewing ? (s.done ? `<span class="ok">✓ Done</span>` : "") : `<button class="small${s.done ? " on" : ""}" data-done="1">${s.done ? "✓ Done" : "Done"}</button>`}</div></div>`).join("");
+  const selKey = selected ? selected.kind + ":" + selected.id : "";
+  if (selKey !== lastSelKey) {   // a wire/part picked on the board: scroll its step into view
+    lastSelKey = selKey;
+    const on = selected && box.querySelector(".step.on"); if (on) on.scrollIntoView({ block: "nearest" });
+  }
   box.querySelectorAll("[data-step]").forEach(d => d.onclick = e => {
     const s = steps[+d.dataset.step];
     if (e.target.closest("[data-done]")) return markBuilt(s);
-    if (focus && focus.id === s.id) { focus = null; return render(); }
-    focus = { id: s.id, holes: s.holes }; zoomTo(s.holes.map(x => x.hole)); render();
+    if (focus && focus.id === s.id) { focus = null; selected = null; return render(); }
+    focus = { id: s.id, holes: s.holes }; selected = { kind: s.kind, id: s.id }; lastSelKey = s.kind + ":" + s.id;
+    zoomTo(s.holes.map(x => x.hole)); render();
   });
 }
+// A planned item that becomes built gets a date, so it stays in Build steps as "done" instead of vanishing.
+function setBuilt(x) { if (isPlanned(x)) delete x.built; else x.built ||= today(); }
 function markBuilt(s) {   // toggles: Done ⇄ not done. "built" (a date) keeps the item in Build steps.
   const item = (s.kind === "part" ? S.parts : S.wires).find(x => x.id === s.id); if (!item) return;
   if (isPlanned(item)) { item.status = "built"; item.built = today(); change(`built ${s.kind} ${s.id} "${item.label || ""}"`); }
@@ -744,6 +757,7 @@ function clickAt(target) {
     return change(`moved ${p.label || p.id}: pin 1 now at ${h}, rotated ${rot}°`);
   }
   if (mode === "inspect") { selected = h ? { kind: "hole", id: h } : null; netHi = h || null; return render(); }
+  focus = null;   // a new pick on the board replaces the build step that was clicked before
   if (wire) selected = { kind: "wire", id: wire.dataset.wire };
   else if (part) selected = { kind: "part", id: part.dataset.part };
   else if (h) { selected = { kind: "hole", id: h }; netHi = h; return render(); }
