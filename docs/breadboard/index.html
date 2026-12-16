@@ -524,12 +524,12 @@ function renderSel(nets) {
       <div class="row edit"><input id="eLabel" value="${esc(w.label || "")}" size="26"></div>
       <div class="row edit"><select id="eColor">${Object.keys(COLORS).map(c => `<option${c === w.color ? " selected" : ""}>${c}</option>`).join("")}</select>
       <select id="eStatus"><option${w.status === "planned" ? " selected" : ""}>planned</option><option${w.status !== "planned" ? " selected" : ""}>built</option></select>
-      <button id="eSave">Save</button><button id="eDel">Delete</button></div>`;
-    document.getElementById("eSave").onclick = () => {
-      const before = `${w.label}/${w.color}/${w.status}`;
-      w.label = document.getElementById("eLabel").value; w.color = document.getElementById("eColor").value; w.status = document.getElementById("eStatus").value;
-      change(`edited wire ${w.id} (${before} → ${w.label}/${w.color}/${w.status})`);
+      <button id="eDel">Delete</button></div><div class="muted edit">Colour and status change right away; the label saves when you press Enter or click away.</div>`;
+    const apply = (key, id) => document.getElementById(id).onchange = e => {   // edits apply immediately, no Save button
+      const before = w[key]; w[key] = e.target.value;
+      change(`edited wire ${w.id} ${key}: ${before} → ${w[key]}`);
     };
+    apply("label", "eLabel"); apply("color", "eColor"); apply("status", "eStatus");
     document.getElementById("eDel").onclick = deleteSelected;
   } else if (selected.kind === "part") {
     const p = S.parts.find(x => x.id === selected.id); if (!p) { selected = null; return renderSel(nets); }
@@ -838,6 +838,10 @@ document.getElementById("snapSave").onclick = saveSnapshot;
 document.getElementById("vbBack").onclick = backToLive;
 load(true);
 loadHistory();
+document.getElementById("wColor").addEventListener("change", e => {   // toolbar colour also recolours the selected wire
+  const w = selected && selected.kind === "wire" && S.wires.find(x => x.id === selected.id);
+  if (w && w.color !== e.target.value) { const before = w.color; w.color = e.target.value; change(`edited wire ${w.id} color: ${before} → ${w.color}`); }
+});
 setInterval(load, 2000);
 setInterval(loadHistory, 5000);   // picks up snapshots saved from the command line
 </script>
