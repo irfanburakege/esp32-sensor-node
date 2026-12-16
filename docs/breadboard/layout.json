@@ -1,135 +1,132 @@
 {
   "title": "ESP32-S3 sensor node: optimized flat-jumper layout (140-pc kit)",
+  "board": "joined",
   "rows": {
-    "top": 60,
-    "bottom": -2
+    "top": 1,
+    "bottom": 63
   },
-  "railGap": [
-    30,
-    32
-  ],
   "parts": [
     {
       "id": "esp",
       "kind": "esp32s3",
-      "at": "L:F26",
+      "at": "L:E35",
       "label": "ESP32-S3"
     },
     {
       "id": "r1",
       "kind": "res220",
-      "at": "L:D36",
+      "at": "L:G25",
       "rot": 0,
       "label": "220 Ω",
       "pins": {
-        "1": "L:D36",
-        "2": "L:D32"
+        "1": "L:G25",
+        "2": "L:G29"
       },
       "status": "planned"
     },
     {
       "id": "led1",
       "kind": "led_red",
-      "at": "L:E36",
+      "at": "L:F25",
       "rot": 0,
       "flip": true,
       "label": "Red LED",
       "pins": {
-        "A": "L:E36",
-        "C": "L:E37"
+        "A": "L:F25",
+        "C": "L:F24"
       },
       "status": "planned"
     },
     {
       "id": "ldr1",
       "kind": "ldr",
-      "at": "L:F35",
+      "at": "L:E26",
       "rot": 0,
       "label": "LDR",
       "pins": {
-        "1": "L:F35",
-        "2": "L:F33"
+        "1": "L:E26",
+        "2": "L:E28"
       },
       "status": "planned"
     },
     {
       "id": "r2",
       "kind": "res10k",
-      "at": "L:J33",
+      "at": "L:A28",
       "rot": 0,
       "label": "10 kΩ",
       "pins": {
-        "1": "L:J33",
-        "2": "L:-33"
+        "1": "L:A28",
+        "2": "L:-28"
       },
       "status": "planned"
     },
     {
       "id": "btn1",
       "kind": "button",
-      "at": "L:F40",
+      "at": "L:E21",
       "rot": 0,
       "label": "Button",
       "pins": {
-        "1a": "L:F40",
-        "1b": "L:E40",
-        "2a": "L:F38",
-        "2b": "L:E38"
+        "1a": "L:E21",
+        "1b": "L:F21",
+        "2a": "L:E23",
+        "2b": "L:F23"
       },
       "status": "planned"
     },
     {
       "id": "dht1",
       "kind": "dht22",
-      "at": "L:A46",
+      "at": "L:J15",
       "rot": 0,
       "label": "DHT22",
       "pins": {
-        "VCC": "L:A46",
-        "DATA": "L:A45",
-        "NC": "L:A44",
-        "GND": "L:A43"
+        "VCC": "L:J15",
+        "DATA": "L:J16",
+        "NC": "L:J17",
+        "GND": "L:J18"
       },
       "status": "planned"
     },
     {
       "id": "r3",
       "kind": "res10k",
-      "at": "L:D45",
+      "at": "L:G16",
       "rot": 0,
       "label": "10 kΩ pull-up",
       "pins": {
-        "1": "L:D45",
-        "2": "L:D41"
+        "1": "L:G16",
+        "2": "L:G20"
       },
       "status": "planned"
     },
     {
       "id": "aht10_1",
       "kind": "aht10",
-      "at": "L:F49",
+      "at": "L:E12",
       "rot": 0,
       "flip": true,
       "label": "AHT10",
       "pins": {
-        "VIN": "L:F49",
-        "GND": "L:F50",
-        "SCL": "L:F51",
-        "SDA": "L:F52"
+        "VIN": "L:E12",
+        "GND": "L:E11",
+        "SCL": "L:E10",
+        "SDA": "L:E9"
       },
       "status": "planned"
     },
     {
       "id": "oled",
       "kind": "oled",
-      "at": "L:A59",
+      "at": "L:J2",
       "rot": 0,
       "label": "OLED SSD1306",
       "pins": {
-        "SDA": "L:A59",
-        "SCL": "L:A58",
-        "GND": "L:A57",
-        "VCC": "L:A56"
+        "SDA": "L:J2",
+        "SCL": "L:J3",
+        "GND": "L:J4",
+        "VCC": "L:J5"
       },
       "status": "planned"
     }
@@ -209,216 +206,200 @@
   "wires": [
     {
       "id": "w1",
-      "from": "L:J26",
-      "to": "L:+26",
+      "from": "L:A35",
+      "to": "L:+35",
       "color": "red",
       "label": "3V3 → + rail [7 mm]",
       "status": "planned"
     },
     {
       "id": "w2",
-      "from": "L:J5",
-      "to": "L:-5",
+      "from": "L:A56",
+      "to": "L:-56",
       "color": "gray",
       "label": "GND → − rail [5 mm]",
       "status": "planned"
     },
     {
-      "id": "w3",
-      "from": "L:+29",
-      "to": "L:+34",
-      "color": "red",
-      "label": "Bridge + rail [12 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w4",
-      "from": "L:-29",
-      "to": "L:-34",
-      "color": "gray",
-      "label": "Bridge − rail [12 mm]",
-      "status": "planned"
-    },
-    {
       "id": "w5",
-      "from": "L:I23",
-      "to": "L:I33",
+      "from": "L:B38",
+      "to": "L:B28",
       "color": "yellow",
       "label": "GPIO 4 → LDR/10k [25 mm]",
       "status": "planned"
     },
     {
       "id": "w6",
-      "from": "L:J35",
-      "to": "L:+35",
+      "from": "L:A26",
+      "to": "L:+26",
       "color": "red",
       "label": "LDR → + rail [7 mm]",
       "status": "planned"
     },
     {
       "id": "w7",
-      "from": "L:J22",
-      "to": "L:J32",
+      "from": "L:A39",
+      "to": "L:A29",
       "color": "purple",
-      "label": "GPIO 5 → row 32 [25 mm]",
+      "label": "GPIO 5 → row 29 [25 mm]",
       "status": "planned"
     },
     {
       "id": "w8",
-      "from": "L:F32",
-      "to": "L:E32",
+      "from": "L:E29",
+      "to": "L:F29",
       "color": "purple",
-      "label": "row 32 → 220 Ω [5 mm]",
+      "label": "row 29 → 220 Ω [5 mm]",
       "status": "planned"
     },
     {
       "id": "w9",
-      "from": "L:D37",
-      "to": "L:-37",
+      "from": "L:G24",
+      "to": "L:-24",
       "color": "gray",
       "label": "LED cathode → − rail [22 mm]",
       "status": "planned"
     },
     {
       "id": "w10",
-      "from": "L:J20",
-      "to": "L:J40",
+      "from": "L:A41",
+      "to": "L:A21",
       "color": "green",
       "label": "GPIO 7 → Button [50 mm]",
       "status": "planned"
     },
     {
       "id": "w11",
-      "from": "L:J38",
-      "to": "L:-38",
+      "from": "L:A23",
+      "to": "L:-23",
       "color": "gray",
       "label": "Button → − rail [5 mm]",
       "status": "planned"
     },
     {
       "id": "w12",
-      "from": "L:I21",
-      "to": "L:I41",
+      "from": "L:B40",
+      "to": "L:B20",
       "color": "orange",
-      "label": "GPIO 6 → row 41 [50 mm]",
+      "label": "GPIO 6 → row 20 [50 mm]",
       "status": "planned"
     },
     {
       "id": "w13",
-      "from": "L:J41",
-      "to": "L:J45",
+      "from": "L:A20",
+      "to": "L:A16",
       "color": "orange",
-      "label": "row 41 → row 45 [10 mm]",
+      "label": "row 20 → row 16 [10 mm]",
       "status": "planned"
     },
     {
       "id": "w14",
-      "from": "L:F45",
-      "to": "L:E45",
+      "from": "L:E16",
+      "to": "L:F16",
       "color": "orange",
-      "label": "row 45 → DHT22 DATA [5 mm]",
+      "label": "row 16 → DHT22 DATA [5 mm]",
       "status": "planned"
     },
     {
       "id": "w15",
-      "from": "L:E46",
-      "to": "L:+46",
+      "from": "L:F15",
+      "to": "L:+15",
       "color": "red",
       "label": "DHT22 VCC → + rail [22 mm]",
       "status": "planned"
     },
     {
       "id": "w16",
-      "from": "L:E43",
-      "to": "L:-43",
+      "from": "L:F18",
+      "to": "L:-18",
       "color": "gray",
       "label": "DHT22 GND → − rail [20 mm]",
       "status": "planned"
     },
     {
       "id": "w17",
-      "from": "L:E41",
-      "to": "L:+41",
+      "from": "L:F20",
+      "to": "L:+20",
       "color": "red",
       "label": "DHT22 pull-up → + rail [22 mm]",
       "status": "planned"
     },
     {
       "id": "w18",
-      "from": "L:G15",
-      "to": "L:G52",
+      "from": "L:D46",
+      "to": "L:D9",
       "color": "blue",
       "label": "SDA: GPIO 8 → AHT10 [100 mm]",
       "status": "planned"
     },
     {
       "id": "w19",
-      "from": "L:H12",
-      "to": "L:H51",
+      "from": "L:C49",
+      "to": "L:C10",
       "color": "pink",
       "label": "SCL: GPIO 9 → AHT10 [100 mm]",
       "status": "planned"
     },
     {
       "id": "w20",
-      "from": "L:J49",
-      "to": "L:+49",
+      "from": "L:A12",
+      "to": "L:+12",
       "color": "red",
       "label": "AHT10 VIN → + rail [7 mm]",
       "status": "planned"
     },
     {
       "id": "w21",
-      "from": "L:J50",
-      "to": "L:-50",
+      "from": "L:A11",
+      "to": "L:-11",
       "color": "gray",
       "label": "AHT10 GND → − rail [5 mm]",
       "status": "planned"
     },
     {
       "id": "w22",
-      "from": "L:H52",
-      "to": "L:H59",
+      "from": "L:C9",
+      "to": "L:C2",
       "color": "blue",
-      "label": "SDA: AHT10 → row 59 [17 mm]",
+      "label": "SDA: AHT10 → row 2 [17 mm]",
       "status": "planned"
     },
     {
       "id": "w23",
-      "from": "L:F59",
-      "to": "L:E59",
+      "from": "L:E2",
+      "to": "L:F2",
       "color": "blue",
-      "label": "SDA: row 59 → OLED [5 mm]",
+      "label": "SDA: row 2 → OLED [5 mm]",
       "status": "planned"
     },
     {
       "id": "w24",
-      "from": "L:I51",
-      "to": "L:I58",
+      "from": "L:B10",
+      "to": "L:B3",
       "color": "pink",
-      "label": "SCL: AHT10 → row 58 [17 mm]",
+      "label": "SCL: AHT10 → row 3 [17 mm]",
       "status": "planned"
     },
     {
       "id": "w25",
-      "from": "L:F58",
-      "to": "L:E58",
+      "from": "L:E3",
+      "to": "L:F3",
       "color": "pink",
-      "label": "SCL: row 58 → OLED [5 mm]",
+      "label": "SCL: row 3 → OLED [5 mm]",
       "status": "planned"
     },
     {
       "id": "w26",
-      "from": "L:E56",
-      "to": "L:+56",
+      "from": "L:F5",
+      "to": "L:+5",
       "color": "red",
       "label": "OLED VCC → + rail [22 mm]",
       "status": "planned"
     },
     {
       "id": "w27",
-      "from": "L:E57",
-      "to": "L:-57",
+      "from": "L:F4",
+      "to": "L:-4",
       "color": "gray",
       "label": "OLED GND → − rail [20 mm]",
       "status": "planned"

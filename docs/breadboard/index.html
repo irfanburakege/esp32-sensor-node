@@ -105,10 +105,25 @@
 "use strict";
 // ---------- board geometry ----------
 const P = 20, TOP_PAD = 70, LEFT_PAD = 70;
-const LCOL = { "+": 1, "-": 2, J: 4, I: 5, H: 6, G: 7, F: 8, E: 10, D: 11, C: 12, B: 13, A: 14 };
-const RCOL = { J: 1, I: 2, H: 3, G: 4, F: 5, E: 7, D: 8, C: 9, B: 10, A: 11, "+": 13, "-": 14 };
-const LORDER = ["+", "-", "J", "I", "H", "G", "F", "E", "D", "C", "B", "A"];
-const RORDER = ["J", "I", "H", "G", "F", "E", "D", "C", "B", "A", "+", "-"];
+// Two board styles. "classic" (default, used by old snapshots): two separate boards, letters J..A then A..J+rails, rows count up.
+// "joined" (layout.json "board": "joined"): one wide board, + − a–e f–j | a–e f–j + −, row 1 at the top, rows count down.
+const GEOMS = {
+  classic: { LCOL: { "+": 1, "-": 2, J: 4, I: 5, H: 6, G: 7, F: 8, E: 10, D: 11, C: 12, B: 13, A: 14 },
+             RCOL: { J: 1, I: 2, H: 3, G: 4, F: 5, E: 7, D: 8, C: 9, B: 10, A: 11, "+": 13, "-": 14 },
+             espL: "F", espR: "J", lower: false },
+  joined:  { LCOL: { "+": 1, "-": 2, A: 4, B: 5, C: 6, D: 7, E: 8, F: 10, G: 11, H: 12, I: 13, J: 14 },
+             RCOL: { A: 1, B: 2, C: 3, D: 4, E: 5, F: 7, G: 8, H: 9, I: 10, J: 11, "+": 13, "-": 14 },
+             espL: "E", espR: "A", lower: true },
+};
+let LCOL, RCOL, LORDER, RORDER, GEOM, RS = 1;   // RS = +1 when row numbers grow upwards, −1 when they grow downwards
+const byX = cols => Object.keys(cols).sort((a, b) => cols[a] - cols[b]);
+function setGeom(o) {
+  GEOM = GEOMS[o.board] || GEOMS.classic; LCOL = GEOM.LCOL; RCOL = GEOM.RCOL; LORDER = byX(LCOL); RORDER = byX(RCOL);
+  RS = o.rows.top >= o.rows.bottom ? 1 : -1;
+}
+setGeom({ rows: { top: 60, bottom: -2 } });
+const rowsTopDown = () => { const out = []; for (let r = S.rows.top; ; r -= RS) { out.push(r); if (r === S.rows.bottom) return out; } };
+const colName = c => GEOM && GEOM.lower ? c.toLowerCase() : c;
 const ROFF = 16.2, BOARD_W = 15.2;
 const COLORS = { red: "#e5484d", black: "#3a3a3a", gray: "#8b8d98", green: "#30a46c", pink: "#e93d82", purple: "#8e7cf0", blue: "#3e8ef7",
   yellow: "#f5d90a", orange: "#f76b15", white: "#eeeeee" };
@@ -151,15 +166,15 @@ const isRail = c => c === "+" || c === "-";
 const inGap = r => S.railGap && r >= S.railGap[0] && r <= S.railGap[1];
 function validHole(h) {
   const p = parseHole(h); if (!p) return false;
-  if (p.r > S.rows.top || p.r < S.rows.bottom) return false;
+  if (p.r > Math.max(S.rows.top, S.rows.bottom) || p.r < Math.min(S.rows.top, S.rows.bottom)) return false;
   return !(isRail(p.c) && inGap(p.r));
 }
 function xy(h) {
   const p = parseHole(h);
   const u = p.b === "L" ? LCOL[p.c] : ROFF + RCOL[p.c];
-  return [LEFT_PAD + u * P, TOP_PAD + (S.rows.top - p.r) * P];
+  return [LEFT_PAD + u * P, rowY(p.r)];
 }
-const rowY = r => TOP_PAD + (S.rows.top - r) * P;
+const rowY = r => TOP_PAD + (S.rows.top - r) * RS * P;
 function strip(h) {   // holes the breadboard connects inside itself
   const p = parseHole(h);
   if (isRail(p.c)) return `${p.b}:rail${p.c}:${S.railGap && p.r > S.railGap[1] ? "top" : "bottom"}`;
@@ -180,7 +195,7 @@ function templatePins(kind, at, r, flip) {
     const dr = flip ? -dr0 : dr0;
     let dx = dc, dy = -dr;
     for (let i = 0; i < ((r || 0) / 90) % 4; i++) [dx, dy] = [-dy, dx];
-    const c = order[ci + dx], h = c ? `${p.b}:${c}${p.r - dy}` : null;
+    const c = order[ci + dx], h = c ? `${p.b}:${c}${p.r - dy * RS}` : null;
     if (!h || !validHole(h)) return null;
     out[name] = h;
   }
@@ -188,7 +203,7 @@ function templatePins(kind, at, r, flip) {
 }
 function espPinsAt(at) {
   const a = parseHole(at); if (!a) return [];
-  return [...ESP_LEFT.map((n, i) => ({ name: n, hole: `L:F${a.r - i}` })), ...ESP_RIGHT.map((n, i) => ({ name: n, hole: `R:J${a.r - i}` }))];
+  return [...ESP_LEFT.map((n, i) => ({ name: n, hole: `L:${GEOM.espL}${a.r - i * RS}` })), ...ESP_RIGHT.map((n, i) => ({ name: n, hole: `R:${GEOM.espR}${a.r - i * RS}` }))];
 }
 function partPins(part) {
   if (typeOf(part) === "esp32s3") return espPinsAt(part.at);
@@ -199,7 +214,7 @@ const pin1 = part => part.at || (partPins(part)[0] || {}).hole;
 // Where would `part` go if pin 1 were dropped on hole h? Returns {at, pins} or null.
 function relocate(part, h, r, f) {
   if (typeOf(part) === "esp32s3") {
-    const p = parseHole(h), at = `L:F${p.r}`;
+    const p = parseHole(h), at = `L:${GEOM.espL}${p.r}`;
     return espPinsAt(at).every(x => validHole(x.hole)) ? { at } : null;
   }
   const flip = f === undefined ? !!part.flip : f, pins = templatePins(part.kind, h, r, flip);
@@ -295,23 +310,31 @@ function scheduleRender() { if (rafPending) return; rafPending = true; requestAn
 function render() {
   svgEl.innerHTML = "";
   svgEl.classList.toggle("holesTop", mode !== "select");
-  const rows = S.rows.top - S.rows.bottom + 1;
+  setGeom(S);
+  const rows = Math.abs(S.rows.top - S.rows.bottom) + 1, joined = GEOM === GEOMS.joined;
   W = LEFT_PAD + (ROFF + BOARD_W) * P + 40; H = TOP_PAD + rows * P + 30;
   if (!view) fitView();
   const nets = computeNets(), hiRoot = netHi ? nets.root(netHi) : null;
 
+  if (joined) {
+    el("rect", { x: LEFT_PAD, y: TOP_PAD - P, width: (ROFF + BOARD_W) * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
+    el("line", { x1: LEFT_PAD + (ROFF - 0.5) * P, y1: TOP_PAD - P, x2: LEFT_PAD + (ROFF - 0.5) * P, y2: TOP_PAD + rows * P, stroke: "#333", "stroke-width": 2 }, svgEl);
+    text(svgEl, LEFT_PAD + (ROFF + BOARD_W) * P / 2, TOP_PAD - 52, "Breadboard (two halves joined)", { "font-size": 15, "font-weight": 600, fill: "#eee" });
+  }
   for (const [b, off, cols] of [["L", 0, LCOL], ["R", ROFF, RCOL]]) {
     const x0 = LEFT_PAD + off * P;
-    el("rect", { x: x0, y: TOP_PAD - P, width: BOARD_W * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
-    text(svgEl, x0 + BOARD_W * P / 2, TOP_PAD - 52, b === "L" ? "Left breadboard" : "Right breadboard", { "font-size": 15, "font-weight": 600, fill: "#eee" });
-    for (const [c, u] of Object.entries(cols)) text(svgEl, x0 + u * P, TOP_PAD - 30, c === "-" ? "−" : c, { fill: isRail(c) ? (c === "+" ? "#e5484d" : "#3e8ef7") : "#bbb", "font-weight": 600 });
+    if (!joined) {
+      el("rect", { x: x0, y: TOP_PAD - P, width: BOARD_W * P, height: (rows + 1) * P, rx: 8, fill: "#1b1b1b", stroke: "#3a3a3a" }, svgEl);
+      text(svgEl, x0 + BOARD_W * P / 2, TOP_PAD - 52, b === "L" ? "Left breadboard" : "Right breadboard", { "font-size": 15, "font-weight": 600, fill: "#eee" });
+    }
+    for (const [c, u] of Object.entries(cols)) text(svgEl, x0 + u * P, TOP_PAD - 30, c === "-" ? "−" : colName(c), { fill: isRail(c) ? (c === "+" ? "#e5484d" : "#3e8ef7") : "#bbb", "font-weight": 600 });
   }
-  for (let r = S.rows.top; r >= S.rows.bottom; r--)
-    if (r % 5 === 0 || r === S.rows.top || r === S.rows.bottom) text(svgEl, LEFT_PAD - 30, rowY(r), String(r), { fill: "#aaa" });
+  for (const r of rowsTopDown())
+    if (r % 5 === 0 || r === 1 || r === S.rows.top || r === S.rows.bottom) text(svgEl, LEFT_PAD - 30, rowY(r), String(r), { fill: "#aaa" });
   if (S.railGap) text(svgEl, LEFT_PAD - 30, rowY((S.railGap[0] + S.railGap[1]) / 2), "rail split", { fill: "#777", "font-size": 10 });
 
   allHoles = [];
-  for (const [b, cols] of [["L", LCOL], ["R", RCOL]]) for (const c of Object.keys(cols)) for (let r = S.rows.top; r >= S.rows.bottom; r--) {
+  for (const [b, cols] of [["L", LCOL], ["R", RCOL]]) for (const c of Object.keys(cols)) for (const r of rowsTopDown()) {
     const h = `${b}:${c}${r}`; if (validHole(h)) allHoles.push(h);
   }
   for (const h of allHoles) {
@@ -346,7 +369,7 @@ function render() {
     const [x, y] = xy(f.hole), g = el("g", { "pointer-events": "none" }, svgEl);
     const ring = el("circle", { cx: x, cy: y, r: 9, fill: "none", stroke: "#ffd166", "stroke-width": 3 }, g);
     el("animate", { attributeName: "r", values: "8;13;8", dur: "1.2s", repeatCount: "indefinite" }, ring);
-    const left = x < W / 2, lbl = `${f.label}: ${f.hole.slice(2)}`;
+    const left = x < W / 2, fp = parseHole(f.hole), lbl = `${f.label}: ${isRail(fp.c) ? fp.c : colName(fp.c)}${fp.r}`;
     el("rect", { x: left ? x - 18 - lbl.length * 7 : x + 18, y: y - 10, width: lbl.length * 7 + 8, height: 20, rx: 4, fill: "#000c", stroke: "#ffd166" }, g);
     text(g, left ? x - 14 - lbl.length * 3.5 : x + 22 + lbl.length * 3.5, y, lbl, { fill: "#ffd166", "font-size": 12, "font-weight": 700 });
   }
@@ -382,11 +405,11 @@ function drawPart(svg, part, opacity, ghost) {
   if (ghost) g.setAttribute("pointer-events", "none");
   const outline = sel ? "#ffd166" : "none";
   if (type === "esp32s3") {
-    const a = parseHole(part.at), [xl] = xy(`L:F${a.r}`), [xr] = xy(`R:J${a.r}`);
-    const yt = rowY(a.r) - P * 0.9, yb = rowY(a.r - 21) + P * 0.9;
+    const a = parseHole(part.at), [xl] = xy(`L:${GEOM.espL}${a.r}`), [xr] = xy(`R:${GEOM.espR}${a.r}`);
+    const yt = rowY(a.r) - P * 0.9, yb = rowY(a.r - 21 * RS) + P * 0.9;
     el("rect", { x: xl - P * 0.9, y: yt, width: xr - xl + P * 1.8, height: yb - yt, rx: 8, fill: "#2a2a2a", stroke: sel ? "#ffd166" : "#444", "stroke-width": sel ? 2 : 1 }, g);
     el("rect", { x: (xl + xr) / 2 - 36, y: yt + 8, width: 72, height: 100, rx: 3, fill: "#bdb8ae" }, g);
-    text(g, (xl + xr) / 2, rowY(a.r - 9), part.label || "ESP32-S3", { fill: "#ddd", "font-size": 13 });
+    text(g, (xl + xr) / 2, rowY(a.r - 9 * RS),part.label || "ESP32-S3", { fill: "#ddd", "font-size": 13 });
     for (const dx of [-26, 26]) el("rect", { x: (xl + xr) / 2 + dx - 18, y: yb + 6, width: 36, height: 22, rx: 4, fill: "#8f8f8a" }, g);
     for (const p of pins) {
       const [x, y] = xy(p.hole), left = p.hole.startsWith("L");
@@ -535,8 +558,8 @@ function espNote(h) {   // "(GPIO 4's row)" when an ESP32 pin sits in the same 5
 }
 function holeText(h) {
   const p = parseHole(h); if (!p) return esc(h);
-  const where = isRail(p.c) ? `${p.c === "+" ? "+ (red)" : "− (blue)"} rail, row ${p.r}` : `${p.c}${p.r}`;
-  return `${SIDE[p.b]} <span class="hole-ref">${esc(where)}</span>${espNote(h)}`;
+  const where = isRail(p.c) ? `${p.c === "+" ? "+ (red)" : "− (blue)"} rail, row ${p.r}` : `${colName(p.c)}${p.r}`;
+  return `${GEOM === GEOMS.joined ? (p.b === "L" ? "left half" : "right half") : SIDE[p.b]} <span class="hole-ref">${esc(where)}</span>${espNote(h)}`;
 }
 function buildSteps() {
   const steps = [];
