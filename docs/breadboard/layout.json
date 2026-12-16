@@ -5,6 +5,12 @@
     "top": 1,
     "bottom": 63
   },
+  "railRows": {
+    "from": 3,
+    "to": 61,
+    "group": 5,
+    "gap": 1
+  },
   "parts": [
     {
       "id": "esp",
@@ -22,7 +28,8 @@
         "1": "L:G25",
         "2": "L:G29"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "led1",
@@ -35,7 +42,8 @@
         "A": "L:F25",
         "C": "L:F24"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "ldr1",
@@ -47,7 +55,8 @@
         "1": "L:E26",
         "2": "L:E28"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "r2",
@@ -59,7 +68,8 @@
         "1": "L:A28",
         "2": "L:-28"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "btn1",
@@ -73,7 +83,8 @@
         "2a": "L:E23",
         "2b": "L:F23"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "dht1",
@@ -87,7 +98,8 @@
         "NC": "L:J17",
         "GND": "L:J18"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "r3",
@@ -99,7 +111,8 @@
         "1": "L:G16",
         "2": "L:G20"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "aht10_1",
@@ -114,7 +127,8 @@
         "SCL": "L:E10",
         "SDA": "L:E9"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "oled",
@@ -128,7 +142,8 @@
         "GND": "L:J4",
         "VCC": "L:J5"
       },
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     }
   ],
   "inventory": [
@@ -208,14 +223,15 @@
       "id": "w1",
       "from": "L:A35",
       "to": "L:+35",
-      "color": "red",
+      "color": "green",
       "label": "3V3 → + rail [7 mm]",
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "w2",
       "from": "L:A56",
-      "to": "L:-56",
+      "to": "L:-57",
       "color": "gray",
       "label": "GND → − rail [5 mm]",
       "status": "planned"
@@ -231,7 +247,7 @@
     {
       "id": "w6",
       "from": "L:A26",
-      "to": "L:+26",
+      "to": "L:+25",
       "color": "red",
       "label": "LDR → + rail [7 mm]",
       "status": "planned"
@@ -319,7 +335,7 @@
     {
       "id": "w17",
       "from": "L:F20",
-      "to": "L:+20",
+      "to": "L:+19",
       "color": "red",
       "label": "DHT22 pull-up → + rail [22 mm]",
       "status": "planned"
@@ -360,17 +376,10 @@
       "id": "w22",
       "from": "L:C9",
       "to": "L:C2",
-      "color": "blue",
+      "color": "black",
       "label": "SDA: AHT10 → row 2 [17 mm]",
-      "status": "planned"
-    },
-    {
-      "id": "w23",
-      "from": "L:E2",
-      "to": "L:F2",
-      "color": "blue",
-      "label": "SDA: row 2 → OLED [5 mm]",
-      "status": "planned"
+      "status": "built",
+      "built": "2026-12-16"
     },
     {
       "id": "w24",
@@ -384,7 +393,7 @@
       "id": "w25",
       "from": "L:E3",
       "to": "L:F3",
-      "color": "pink",
+      "color": "green",
       "label": "SCL: row 3 → OLED [5 mm]",
       "status": "planned"
     },
@@ -403,6 +412,15 @@
       "color": "gray",
       "label": "OLED GND → − rail [20 mm]",
       "status": "planned"
+    },
+    {
+      "id": "w3",
+      "from": "L:F2",
+      "to": "L:E2",
+      "color": "yellow",
+      "label": "e2 f2",
+      "status": "built",
+      "built": "2026-12-16"
     }
   ]
 }

@@ -167,6 +167,10 @@ const inGap = r => S.railGap && r >= S.railGap[0] && r <= S.railGap[1];
 function validHole(h) {
   const p = parseHole(h); if (!p) return false;
   if (p.r > Math.max(S.rows.top, S.rows.bottom) || p.r < Math.min(S.rows.top, S.rows.bottom)) return false;
+  if (isRail(p.c) && S.railRows) {   // rails with holes in groups, e.g. { from: 3, to: 61, group: 5, gap: 1 }
+    const g = S.railRows, k = p.r - g.from;
+    if (p.r < g.from || p.r > g.to || k % (g.group + g.gap) >= g.group) return false;
+  }
   return !(isRail(p.c) && inGap(p.r));
 }
 function xy(h) {
